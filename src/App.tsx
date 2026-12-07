@@ -1,3 +1,4 @@
+import { DiagramPanel } from "@/components/dvs/diagram/DiagramPanel";
 import { startBackStack } from "@/lib/dvs/backstack";
 import { PaymentSheets } from "@/components/dvs/payments";
 import { SyncSheet } from "@/components/dvs/sync/SyncSheet";
@@ -301,6 +302,7 @@ function ScreenBody({ screen }: { screen: Screen }) {
         <>
           <SafetyChecklist />
           <InspectionPanel />
+          <DiagramPanel />
           <WorkPanel />
           <EvidencePanel />
         </>
