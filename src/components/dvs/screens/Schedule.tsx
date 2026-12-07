@@ -1,4 +1,4 @@
-import { BellRing, CalendarDays, ChevronLeft, ChevronRight, Download, MapPinned, Plus } from "lucide-react";
+import { BellRing, CalendarDays, ChevronLeft, ChevronRight, Download, Map as MapIcon, MapPinned, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { formatMonthYear, todayISO } from "@/lib/dvs/calc";
 import {
@@ -13,6 +13,7 @@ import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
 import type { UiLang } from "@/lib/dvs/types";
 import { BookingButtons, BookingSheets } from "../booking/BookingSheets";
+import { DayMapCard, openRoute, RouteSheets } from "../route";
 import { ApptEditor } from "../schedule/Editor";
 import { ApptSheet } from "../schedule/ApptSheet";
 import { upcomingAppointments } from "../schedule/commands";
@@ -98,6 +99,7 @@ export function ScheduleScreen() {
 
   const side = (
     <div className="space-y-3">
+      <DayMapCard date={cursor} />
       <Section title={L("Day tools", "כלים ליום")}>
         <div className="grid gap-2">
           <Btn className="justify-start" onClick={() => openPanel("route")}>
@@ -138,6 +140,10 @@ export function ScheduleScreen() {
         action={
           <div className="flex gap-2">
             <BookingButtons paste={false} />
+            <Btn onClick={() => openRoute(cursor)} title={L("Day map", "מפת היום")}>
+              <MapIcon className="size-4" />
+              <span className="hidden sm:inline">{L("Map", "מפה")}</span>
+            </Btn>
             <Btn tone="accent" onClick={() => edit(draftOn(cursor < today ? today : cursor), true)}>
               <Plus className="size-4" />
               {L("New", "חדש")}
@@ -215,6 +221,7 @@ export function ScheduleScreen() {
       <RouteSheet date={cursor} />
       <RemindersSheet />
       <BookingSheets />
+      <RouteSheets />
     </div>
   );
 }

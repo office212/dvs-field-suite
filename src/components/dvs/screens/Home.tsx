@@ -1,18 +1,22 @@
 import { OnMyWay } from "../home/OnMyWay";
 import {
   AlertTriangle,
+  CalendarCheck,
   CalendarClock,
   CalendarPlus,
   Check,
   ClipboardList,
   Command as CommandIcon,
+  FileText,
   MapPin,
   Package,
   Phone,
   Play,
   Plus,
+  Repeat,
   RotateCcw,
   Sparkles,
+  TrendingUp,
   Trophy,
   Wallet,
 } from "lucide-react";
@@ -47,7 +51,7 @@ import { baseVars, fillTemplate, jobVars } from "@/lib/dvs/templates";
 import { localeOf, tx, useTx } from "@/lib/dvs/tx";
 import type { Appointment, ApptStatus, Job, Settings, UiLang } from "@/lib/dvs/types";
 import { ProgressRing } from "../charts";
-import { Badge, Btn, EmptyState, Section, StatCard, WhatsAppIcon } from "../ui";
+import { Badge, Btn, CountUp, EmptyState, Section, StatCard, WhatsAppIcon } from "../ui";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -211,7 +215,7 @@ function IconLink({ href, label, children, tone = "plain" }: { href: string; lab
       aria-label={label}
       title={label}
       className={cn(
-        "grid size-11 shrink-0 place-items-center rounded-lg border",
+        "press grid size-11 shrink-0 place-items-center rounded-lg border",
         tone === "ok" ? "border-ok/40 bg-ok-soft text-ok" : "border-line bg-surface-2 text-fg",
       )}
     >
@@ -249,11 +253,13 @@ function QuickAction({ icon, label, sub, onClick, primary }: { icon: ReactNode; 
       type="button"
       onClick={onClick}
       className={cn(
-        "flex min-h-16 items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors",
-        primary ? "border-accent bg-accent text-ink" : "border-line bg-surface hover:border-accent",
+        "press flex min-h-16 min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 text-start",
+        primary
+          ? "border-accent bg-accent text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_8px_20px_-10px_var(--color-accent)]"
+          : "border-line bg-surface shadow-card hover:border-accent/50 hover:shadow-lift",
       )}
     >
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", primary ? "bg-ink/10" : "bg-accent-soft text-accent")}>{icon}</span>
+      <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", primary ? "bg-ink/10" : "bg-accent-soft text-accent")}>{icon}</span>
       <span className="min-w-0">
         <span className="block text-sm leading-tight font-bold">{label}</span>
         {sub ? <span className={cn("block truncate text-xs", primary ? "text-ink/75" : "text-muted")}>{sub}</span> : null}
@@ -266,18 +272,155 @@ function QuickAction({ icon, label, sub, onClick, primary }: { icon: ReactNode; 
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
 
-function Header({ now }: { now: Date }) {
+/** Air streaks drifting across the hero card (pure SVG; still under reduced motion). */
+function Streaks() {
+  const paths = [
+    "M-40 38 C 60 8, 150 70, 250 36 S 400 14, 460 44",
+    "M-40 92 C 70 62, 170 122, 280 88 S 410 64, 460 96",
+    "M-40 146 C 50 118, 160 176, 260 142 S 390 120, 460 150",
+    "M-40 196 C 80 170, 190 222, 300 192 S 420 172, 460 200",
+  ];
+  return (
+    <svg aria-hidden="true" viewBox="0 0 420 220" preserveAspectRatio="xMidYMid slice" className="hero-streaks pointer-events-none absolute inset-0 size-full">
+      <defs>
+        <linearGradient id="hero-flow" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0.9" />
+          <stop offset="1" stopColor="#ffb27a" stopOpacity="0.9" />
+        </linearGradient>
+      </defs>
+      <g fill="none" stroke="#fff" strokeOpacity="0.06" strokeWidth="1.5">
+        {paths.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <g fill="none" stroke="url(#hero-flow)" strokeOpacity="0.3" strokeWidth="2" strokeLinecap="round">
+        {paths.map((d) => (
+          <path key={d} d={d} className="flow" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+/** Today's appointments done out of booked, as a ring. */
+function HeroRing({ done, total }: { done: number; total: number }) {
+  const L = useTx();
+  const radius = 40;
+  const length = 2 * Math.PI * radius;
+  const value = total > 0 ? Math.min(1, done / total) : 0;
+  const complete = total > 0 && done >= total;
+  return (
+    <div className="relative size-20 shrink-0 min-[390px]:size-[5.5rem]" role="img" aria-label={L("{done} of {total} visits done", "{done} מתוך {total} ביקורים בוצעו", { done, total })}>
+      <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden="true">
+        <defs>
+          <linearGradient id="hero-ring" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stopColor={complete ? "#6ee7b7" : "#ffb27a"} />
+            <stop offset="1" stopColor={complete ? "#10b981" : "#e8731f"} />
+          </linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r={radius} fill="none" stroke="rgb(255 255 255 / 0.14)" strokeWidth="9" />
+        {value > 0 ? (
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            stroke="url(#hero-ring)"
+            strokeWidth="9"
+            strokeLinecap="round"
+            strokeDasharray={length}
+            strokeDashoffset={length * (1 - value)}
+            className="ring-draw"
+            style={{ ["--ring-len" as string]: `${length}` }}
+          />
+        ) : null}
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">
+        <div>
+          <p className="font-mono text-xl leading-none font-bold" dir="ltr">
+            {total > 0 ? (
+              <>
+                {done}
+                <span className="text-white/55">/{total}</span>
+              </>
+            ) : (
+              "0"
+            )}
+          </p>
+          <p className="mt-1 text-[9px] font-bold tracking-[0.14em] text-white/65 uppercase">{total > 0 ? L("done", "בוצעו") : L("booked", "תורים")}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The day at a glance: greeting, progress, money in, and the clock to the next visit. */
+function Hero({ now, todays, next }: { now: Date; todays: Appointment[]; next: Appointment | null }) {
+  const L = useTx();
   const lang = useDvs((state) => state.settings.uiLang);
   const techName = useDvs((state) => state.settings.techName);
+  const archive = useDvs((state) => state.archive);
+  const book = useMemo(() => todaysBook(archive), [archive]);
   const date = now.toLocaleDateString(localeOf(lang), { weekday: "long", month: "long", day: "numeric" });
+  const done = todays.filter((appt) => appt.status === "done").length;
+  const total = todays.filter((appt) => appt.status !== "noshow").length;
+  const name = techName.trim().split(/\s+/)[0];
+  const startsIn = next ? minutesOfDay(next.time) - nowMinutes(now) : 0;
+  const countdown = !next
+    ? total > 0
+      ? L("All done", "הכול בוצע")
+      : L("Free day", "יום פנוי")
+    : startsIn > 0
+      ? L("in {time}", "בעוד {time}", { time: formatDuration(startsIn, lang) })
+      : startsIn > -10
+        ? L("Now", "עכשיו")
+        : L("{time} ago", "לפני {time}", { time: formatDuration(-startsIn, lang) });
+  const tile = "min-w-0 rounded-2xl bg-white/[0.07] p-3 text-start ring-1 ring-white/12 ring-inset backdrop-blur-sm";
+  const tileLabel = "truncate text-[10px] font-bold tracking-[0.16em] text-white/65 uppercase";
   return (
-    <div>
-      <p className="text-sm font-semibold text-muted">{date}</p>
-      <h1 className="text-2xl font-extrabold tracking-tight">
-        {greeting(now.getHours(), lang)}
-        {techName.trim() ? `, ${techName.trim()}` : ""}
-      </h1>
-    </div>
+    <section className="hero-card relative overflow-hidden rounded-3xl p-5 text-white" aria-label={L("Today", "היום")}>
+      <Streaks />
+      <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-center">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] font-bold tracking-[0.16em] text-white/70 uppercase">{date}</p>
+          <h1 className="mt-1.5 text-[1.5rem] leading-[1.1] font-extrabold tracking-tight text-balance min-[390px]:text-[1.7rem]">
+            {greeting(now.getHours(), lang)}
+            {name ? (
+              <>
+                , <span className="text-[#ffb98a]">{name}</span>
+              </>
+            ) : null}
+          </h1>
+        </div>
+        <HeroRing done={done} total={total} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className={tile}>
+          <p className={tileLabel}>{L("Collected", "נגבה היום")}</p>
+          <p className="tabular mt-1 truncate font-mono text-[1.4rem] leading-tight font-bold" dir="ltr">
+            <CountUp value={money(book.collected)} />
+          </p>
+          <p className="truncate text-xs text-white/65">
+            {book.outstanding > 0 ? L("{amount} still open", "{amount} עוד פתוח", { amount: moneyShort(book.outstanding) }) : L("{n} visits saved", "{n} ביקורים נשמרו", { n: book.count })}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!next}
+          onClick={() => document.getElementById("home-next")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          className={cn(tile, "press disabled:cursor-default")}
+        >
+          <p className={tileLabel}>{L("Next visit", "הביקור הבא")}</p>
+          <p className={cn("mt-1 truncate text-[1.4rem] leading-tight font-bold", next && startsIn < -10 ? "text-[#fcd34d]" : "text-white")}>{countdown}</p>
+          <p className="truncate text-xs text-white/65">
+            {next ? `${formatTime(next.time, lang)} · ${next.clientName || L("Unnamed client", "לקוח ללא שם")}` : L("Nothing else booked", "אין עוד תורים")}
+          </p>
+        </button>
+      </div>
+      </div>
+    </section>
   );
 }
 
@@ -320,10 +463,17 @@ function NextUp({ appt, now }: { appt: Appointment; now: Date }) {
         ? L("now", "עכשיו")
         : L("started {time} ago", "התחיל לפני {time}", { time: formatDuration(-startsIn, lang) });
   return (
-    <section className="rounded-xl border-2 border-accent bg-surface p-4" aria-label={L("Next up", "הבא בתור")}>
+    <section id="home-next" className="relative scroll-mt-20 overflow-hidden rounded-2xl border border-accent/60 bg-surface p-4 shadow-lift" aria-label={L("Next up", "הבא בתור")}>
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent/70 to-transparent rtl:bg-gradient-to-l" />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-bold tracking-widest text-accent uppercase">{L("Next up", "הבא בתור")}</p>
+          <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.14em] text-accent uppercase">
+            <span className="relative flex size-2">
+              <span className="absolute inset-0 animate-ping rounded-full bg-accent opacity-60" />
+              <span className="relative size-2 rounded-full bg-accent" />
+            </span>
+            {L("Next up", "הבא בתור")}
+          </p>
           <p className="mt-0.5 truncate text-lg font-extrabold">{appt.clientName || L("Unnamed client", "לקוח ללא שם")}</p>
           <p className="truncate text-sm text-muted">{appt.clientAddress || L("No address", "אין כתובת")}</p>
           {appt.note.trim() ? <p className="mt-1 line-clamp-2 text-xs text-faint">{appt.note}</p> : null}
@@ -354,6 +504,7 @@ function TodayAppointments({ list, nextId }: { list: Appointment[]; nextId: stri
   return (
     <Section
       title={L("Today's appointments", "התורים של היום")}
+      icon={<CalendarCheck />}
       action={
         <Btn size="sm" tone="ghost" onClick={() => setScreen("schedule")}>
           {L("Schedule", "יומן")}
@@ -380,7 +531,9 @@ function TodayAppointments({ list, nextId }: { list: Appointment[]; nextId: stri
                   <p className="truncate text-sm font-bold">{appt.clientName || L("Unnamed client", "לקוח ללא שם")}</p>
                   <p className="truncate text-xs text-muted">{appt.clientAddress}</p>
                 </div>
-                <Badge tone={APPT_TONE[appt.status]}>{apptStatusLabel(appt.status, lang)}</Badge>
+                <Badge tone={APPT_TONE[appt.status]} dot>
+                  {apptStatusLabel(appt.status, lang)}
+                </Badge>
                 <div className="flex items-center gap-1.5">
                   <ContactRow phone={appt.clientPhone} address={appt.clientAddress} message={`Hi ${firstName}, this is ${settings.techName} from ${baseVars(settings).biz}.`} />
                   {!finished ? (
@@ -433,6 +586,7 @@ function MonthGoal() {
   return (
     <Section
       title={L("{month} so far", "{month} עד עכשיו", { month: monthName })}
+      icon={<TrendingUp />}
       action={
         <Btn size="sm" tone="ghost" onClick={() => setScreen("insights")}>
           {L("Insights", "תובנות")}
@@ -446,12 +600,14 @@ function MonthGoal() {
           title={L("{pct}% of the monthly goal", "{pct}% מיעד החודש", { pct: Math.round(pace.progress * 100) })}
         >
           <div>
-            <p className="tabular font-mono text-lg leading-none font-bold">{goal > 0 ? `${Math.round(pace.progress * 100)}%` : "—"}</p>
+            <p className="tabular font-mono text-lg leading-none font-bold">{goal > 0 ? <CountUp value={`${Math.round(pace.progress * 100)}%`} /> : "—"}</p>
             <p className="mt-1 text-[10px] font-semibold tracking-wider text-faint uppercase">{L("of goal", "מהיעד")}</p>
           </div>
         </ProgressRing>
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="tabular font-mono text-2xl font-bold">{money(pace.revenue)}</p>
+          <p className="tabular font-mono text-2xl font-bold">
+            <CountUp value={money(pace.revenue)} />
+          </p>
           {goal > 0 ? (
             <p className="text-sm text-muted">
               {L("Goal {goal} · {jobs} jobs", "יעד {goal} · {jobs} עבודות", { goal: moneyShort(goal), jobs: pace.jobs })}
@@ -493,7 +649,7 @@ function Receivables() {
   const shown = showAll ? owed : owed.slice(0, 5);
   return (
     <div id="home-receivables">
-      <Section title={L("Waiting on payment", "ממתין לתשלום")} action={<Badge tone="warn">{money(total)}</Badge>}>
+      <Section title={L("Waiting on payment", "ממתין לתשלום")} icon={<Wallet />} action={<Badge tone="warn">{money(total)}</Badge>}>
         <ul className="divide-y divide-line">
           {shown.map((job) => {
             const age = daysAgo(job.serviceDate, today);
@@ -549,7 +705,7 @@ function ComingDue() {
   if (rows.length === 0) return null;
   const annual = templates.find((item) => item.id === "tpl-annual");
   return (
-    <Section title={L("Cleanings coming due", "ניקויים שמגיע זמנם")} action={<Badge tone="accent">{rows.length}</Badge>}>
+    <Section title={L("Cleanings coming due", "ניקויים שמגיע זמנם")} icon={<Repeat />} action={<Badge tone="accent">{rows.length}</Badge>}>
       <ul className="divide-y divide-line">
         {rows.slice(0, 6).map(({ job, days, due }) => {
           const message = annual ? fillTemplate(annual.body, jobVars(job, settings)) : buildFollowUp(job, reportLang, settings);
@@ -586,7 +742,7 @@ function Estimates() {
   const today = todayISO();
   if (list.length === 0) return null;
   return (
-    <Section title={L("Estimates awaiting a decision", "הצעות מחיר שמחכות להחלטה")} action={<Badge>{list.length}</Badge>}>
+    <Section title={L("Estimates awaiting a decision", "הצעות מחיר שמחכות להחלטה")} icon={<FileText />} action={<Badge>{list.length}</Badge>}>
       <ul className="divide-y divide-line">
         {list.slice(0, 5).map((job) => (
           <li key={job.id} className="flex items-center gap-3 py-2.5">
@@ -618,7 +774,7 @@ function LowStock() {
     <button
       type="button"
       onClick={() => setScreen("stock")}
-      className="flex w-full items-start gap-3 rounded-xl border border-danger/40 bg-danger-soft p-4 text-start"
+      className="press flex w-full items-start gap-3 rounded-2xl border border-danger/40 bg-danger-soft p-4 text-start"
     >
       <Package className="mt-0.5 size-5 shrink-0 text-danger" />
       <div className="min-w-0 flex-1">
@@ -637,19 +793,19 @@ function Records() {
   const records = useMemo(() => personalRecords(archive, today), [archive, today]);
   const diff = records.jobsThisWeek - records.jobsLastWeek;
   return (
-    <Section title={L("Personal records", "שיאים אישיים")} action={<Trophy className="size-4 text-accent" />}>
+    <Section title={L("Personal records", "שיאים אישיים")} icon={<Trophy />}>
       <dl className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-surface-2 px-2 py-3">
+        <div className="min-w-0 rounded-xl bg-surface-2 px-2 py-3">
           <dt className="text-[11px] font-bold tracking-wider text-faint uppercase">{L("Best day", "היום הכי טוב")}</dt>
           <dd className="tabular mt-1 font-mono text-lg font-bold">{records.bestDay ? moneyShort(records.bestDay.revenue) : "—"}</dd>
           <dd className="text-[11px] text-muted">{records.bestDay ? formatISODate(records.bestDay.date, localeOf(lang)) : ""}</dd>
         </div>
-        <div className="rounded-lg bg-surface-2 px-2 py-3">
+        <div className="min-w-0 rounded-xl bg-surface-2 px-2 py-3">
           <dt className="text-[11px] font-bold tracking-wider text-faint uppercase">{L("Top recovery", "שיפור שיא")}</dt>
           <dd className="tabular mt-1 font-mono text-lg font-bold text-ok">{records.bestRecovery ? `+${records.bestRecovery.pct}%` : "—"}</dd>
           <dd className="truncate text-[11px] text-muted">{records.bestRecovery?.job.clientName ?? ""}</dd>
         </div>
-        <div className="rounded-lg bg-surface-2 px-2 py-3">
+        <div className="min-w-0 rounded-xl bg-surface-2 px-2 py-3">
           <dt className="text-[11px] font-bold tracking-wider text-faint uppercase">{L("This week", "השבוע")}</dt>
           <dd className="tabular mt-1 font-mono text-lg font-bold">{records.jobsThisWeek}</dd>
           <dd className={cn("text-[11px] font-semibold", diff > 0 ? "text-ok" : diff < 0 ? "text-warn" : "text-muted")}>
@@ -727,7 +883,7 @@ export function HomeScreen() {
 
   return (
     <div className="space-y-4">
-      <Header now={now} />
+      <Hero now={now} todays={todays} next={next} />
       <QuickActions />
       {firstLaunch ? (
         <FirstRun />
@@ -762,7 +918,7 @@ function OverdueAppointments({ count }: { count: number }) {
     <button
       type="button"
       onClick={() => setScreen("schedule")}
-      className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-warn/40 bg-warn-soft px-4 py-3 text-start"
+      className="press flex min-h-11 w-full items-center gap-3 rounded-2xl border border-warn/40 bg-warn-soft px-4 py-3 text-start"
     >
       <AlertTriangle className="size-5 shrink-0 text-warn" />
       <span className="flex-1 text-sm font-semibold">

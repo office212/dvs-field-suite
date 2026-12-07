@@ -141,10 +141,20 @@ export function ShortcutsSheet() {
     <Sheet open={open} onClose={() => setOverlay(null)} title={L("Keyboard shortcuts", "קיצורי מקלדת")}>
       <dl className="divide-y divide-line">
         {rows.map(([keys, what]) => (
-          <div key={keys} className="flex items-center justify-between gap-4 py-2">
-            <dt className="text-sm">{what}</dt>
-            <dd>
-              <kbd className="kbd">{keys}</kbd>
+          <div key={keys} className="flex min-h-11 items-center justify-between gap-4 py-1.5">
+            <dt className="min-w-0 text-sm">{what}</dt>
+            <dd className="flex shrink-0 items-center gap-1" dir="ltr">
+              {keys.split(/\s{2,}/).map((part, index, parts) =>
+                /^[/·–]$/.test(part) && index > 0 && index < parts.length - 1 ? (
+                  <span key={index} className="px-0.5 text-xs text-faint">
+                    {part === "/" ? L("or", "או") : part}
+                  </span>
+                ) : (
+                  <kbd key={index} className="kbd">
+                    {part}
+                  </kbd>
+                ),
+              )}
             </dd>
           </div>
         ))}

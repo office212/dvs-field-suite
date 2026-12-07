@@ -21,6 +21,7 @@ import { copyText } from "@/lib/dvs/share";
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, tx, useTx } from "@/lib/dvs/tx";
 import type { FlowBand, UiLang } from "@/lib/dvs/types";
+import { RecapBanner } from "../recap";
 import { BarList, ColumnChart, DataTable, Donut, LineChart, useSeriesColors, type ColumnDatum } from "../charts";
 import { Btn, EmptyState, PageTitle, Section, Segment, StatCard } from "../ui";
 
@@ -162,6 +163,7 @@ export function InsightsScreen() {
 
   const header = (
     <>
+      <RecapBanner />
       <PageTitle
         title={L("Insights", "תובנות")}
         sub={rangeSub}

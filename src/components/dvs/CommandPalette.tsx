@@ -1,5 +1,21 @@
-import { CornerDownLeft, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarDays,
+  ClipboardList,
+  Clock,
+  CornerDownLeft,
+  FileText,
+  FolderOpen,
+  Gauge,
+  Search,
+  Settings2,
+  Sparkles,
+  Tag,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { allCommands, fuzzyScore, registerCommands, type Command } from "@/lib/dvs/commands";
@@ -238,6 +254,78 @@ registerCommands((lang) => {
 
 const RECENT_KEY = "dvs-palette-recent";
 
+/** An icon for each family of commands, picked from the command id. */
+const ICONS: [RegExp, LucideIcon][] = [
+  [/^(go|step)-/, ArrowRight],
+  [/^job-/, ClipboardList],
+  [/^(unit|term|dryer)-/, Gauge],
+  [/^hz-/, AlertTriangle],
+  [/^ac-/, Wrench],
+  [/^cat-/, Tag],
+  [/^rep-/, FileText],
+  [/^app-/, Settings2],
+  [/^open-/, FolderOpen],
+  [/^(home|sched|appt|book)/, CalendarDays],
+];
+
+function iconFor(id: string): LucideIcon {
+  return ICONS.find(([pattern]) => pattern.test(id))?.[1] ?? Sparkles;
+}
+
+/** Which characters of the title the query matched (same rules as fuzzyScore). */
+function matchedChars(query: string, text: string) {
+  const q = query.trim().toLowerCase();
+  const hits = new Set<number>();
+  if (!q) return hits;
+  const s = text.toLowerCase();
+  if (s.length !== text.length) return hits;
+  const direct = s.indexOf(q);
+  if (direct >= 0) {
+    for (let i = 0; i < q.length; i++) hits.add(direct + i);
+    return hits;
+  }
+  let pos = 0;
+  for (const ch of q) {
+    if (ch === " ") continue;
+    const at = s.indexOf(ch, pos);
+    if (at < 0) return new Set<number>();
+    hits.add(at);
+    pos = at + 1;
+  }
+  return hits;
+}
+
+function Highlighted({ text, query }: { text: string; query: string }) {
+  const hits = matchedChars(query, text);
+  if (hits.size === 0) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let run = "";
+  let runHit = false;
+  const flush = (key: number) => {
+    if (!run) return;
+    parts.push(
+      runHit ? (
+        <mark key={key} className="rounded-[3px] bg-transparent font-bold text-accent underline decoration-accent/40 underline-offset-2">
+          {run}
+        </mark>
+      ) : (
+        run
+      ),
+    );
+    run = "";
+  };
+  for (let i = 0; i < text.length; i++) {
+    const hit = hits.has(i);
+    if (hit !== runHit) {
+      flush(i);
+      runHit = hit;
+    }
+    run += text[i];
+  }
+  flush(text.length);
+  return <>{parts}</>;
+}
+
 function readRecent(): string[] {
   try {
     return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]") as string[];
@@ -255,6 +343,12 @@ export function CommandPalette() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const commands = useMemo(() => (open ? allCommands(lang) : []), [open, lang]);
+
+  const recentCount = useMemo(() => {
+    if (!open || query.trim()) return 0;
+    const ids = new Set(commands.map((command) => command.id));
+    return readRecent().filter((id) => ids.has(id)).length;
+  }, [open, query, commands]);
 
   const results = useMemo(() => {
     if (!query.trim()) {
@@ -308,20 +402,20 @@ export function CommandPalette() {
 
   return (
     <div
-      className="no-print fixed inset-0 z-[55] flex items-start justify-center bg-black/55 px-3 pt-[8vh]"
+      className="sheet-backdrop no-print fixed inset-0 z-[55] flex items-start justify-center px-3 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-[10vh]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) setOverlay(null);
       }}
     >
-      <div className="sheet-in w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={tx(lang, "Command palette", "לוח פקודות")} className="sheet-in w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
         <div className="flex items-center gap-3 border-b border-line px-4">
-          <Search className="size-5 shrink-0 text-faint" />
+          <Search className="size-5 shrink-0 text-accent" />
           <input
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={tx(lang, "Type a command, a client, a hazard…", "הקלידו פקודה, לקוח, מפגע…")}
-            className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint"
+            className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint focus-visible:shadow-none"
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -340,39 +434,66 @@ export function CommandPalette() {
           />
           <kbd className="kbd">Esc</kbd>
         </div>
-        <div ref={listRef} className="max-h-[60dvh] overflow-y-auto py-2">
+        <div ref={listRef} className="max-h-[min(60dvh,32rem)] overflow-y-auto overscroll-contain px-2 pb-2">
           {results.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-muted">{tx(lang, "Nothing matches.", "אין תוצאות.")}</p>
+            <div className="px-4 py-10 text-center">
+              <Search className="mx-auto size-8 text-faint/60" />
+              <p className="mt-2 text-sm font-semibold text-muted">{tx(lang, "Nothing matches.", "אין תוצאות.")}</p>
+              <p className="text-xs text-faint">{tx(lang, "Try a client name, a job number or a word like \"print\".", "נסו שם לקוח, מספר עבודה או מילה כמו \"הדפס\".")}</p>
+            </div>
           ) : null}
           {results.map((command, index) => {
             const header = command.group !== lastGroup ? command.group : null;
             lastGroup = command.group;
+            const recent = !query.trim() && index < recentCount;
+            const Icon = recent ? Clock : iconFor(command.id);
+            const on = index === active;
             return (
               <div key={`${command.id}-${index}`}>
-                {header ? <p className="px-4 pt-2 pb-1 text-[11px] font-bold tracking-widest text-faint uppercase">{header}</p> : null}
+                {header ? (
+                  <p className="sticky top-0 z-10 -mx-2 bg-surface/95 px-4 pt-3 pb-1.5 text-[11px] font-bold tracking-[0.14em] text-faint uppercase backdrop-blur">
+                    {header}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   data-index={index}
                   onMouseMove={() => setActive(index)}
                   onClick={() => run(command)}
                   className={cn(
-                    "flex min-h-11 w-full items-center gap-3 px-4 text-start text-sm",
-                    index === active ? "bg-accent-soft text-fg" : "text-fg",
+                    "relative flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 text-start text-sm transition-colors duration-100",
+                    on ? "bg-accent-soft text-fg" : "text-fg",
                   )}
                 >
-                  <span className="min-w-0 flex-1 truncate">{command.title}</span>
+                  <span
+                    className={cn(
+                      "grid size-7 shrink-0 place-items-center rounded-lg transition-colors duration-100",
+                      on ? "bg-accent text-ink" : "bg-surface-2 text-muted",
+                    )}
+                  >
+                    <Icon className="size-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">
+                    <Highlighted text={command.title} query={query} />
+                  </span>
                   {command.hint ? <kbd className="kbd shrink-0">{command.hint}</kbd> : null}
-                  {index === active ? <CornerDownLeft className="size-4 shrink-0 text-accent" /> : null}
+                  {on ? <CornerDownLeft className="size-4 shrink-0 text-accent rtl:-scale-x-100" /> : null}
                 </button>
               </div>
             );
           })}
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2 text-xs text-faint">
-          <span>
-            {commands.length} {tx(lang, "commands", "פקודות")}
+        <div className="flex items-center justify-between gap-3 border-t border-line bg-surface-2/60 px-4 py-2 text-xs text-faint">
+          <span className="tabular">
+            {query.trim() ? `${results.length} / ${commands.length}` : commands.length} {tx(lang, "commands", "פקודות")}
           </span>
-          <span>↑ ↓ · Enter · Esc</span>
+          <span className="hidden items-center gap-1.5 sm:flex">
+            <kbd className="kbd">↑</kbd>
+            <kbd className="kbd">↓</kbd>
+            <span>{tx(lang, "move", "ניווט")}</span>
+            <kbd className="kbd ms-1.5">Enter</kbd>
+            <span>{tx(lang, "run", "הפעלה")}</span>
+          </span>
         </div>
       </div>
     </div>
