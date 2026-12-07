@@ -1,3 +1,4 @@
+import { SyncSheet } from "@/components/dvs/sync/SyncSheet";
 import { MarketingScreen } from "@/components/dvs/screens/Marketing";
 import { ProposalsScreen } from "@/components/dvs/screens/Proposals";
 import { Logo, LogoMark } from "@/components/dvs/Logo";
@@ -531,6 +532,7 @@ export default function App() {
       <MoreSheet />
       <CommandPalette />
       <DocsCenter />
+      <SyncSheet />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />

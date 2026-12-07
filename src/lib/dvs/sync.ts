@@ -362,7 +362,7 @@ export function estimatePackSize(pack: Pack) {
     }
   };
   walk(pack);
-  return { raw: text + media, media, compressed: Math.round(text * 0.25 + media * 0.76) + 200 };
+  return { raw: text + media, media, compressed: Math.round(text * 0.3 + media * 0.76) + 400 };
 }
 
 export function formatBytes(n: number) {
@@ -998,7 +998,15 @@ function mergeJobs(
       }
       continue;
     }
-    if (locals.some((item) => item.savedAt === entry.savedAt)) {
+    // Already here, under its own id or as a renamed copy from an earlier sync.
+    const copyPrefix = `${jobId}-`;
+    if (
+      draft.archive.some(
+        (item) =>
+          item.savedAt === entry.savedAt &&
+          (item.job.id === jobId || (item.job.id.startsWith(copyPrefix) && item.job.createdAt === entry.job.createdAt)),
+      )
+    ) {
       group.unchanged += 1;
       continue;
     }
