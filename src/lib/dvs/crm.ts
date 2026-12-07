@@ -43,10 +43,12 @@ export type ClientFilter = "all" | "due" | "owes" | "vip" | "dnc";
 /** "Due soon" covers the next 30 days and anything already overdue. */
 export const DUE_SOON_DAYS = 30;
 
-function pushUnique(list: string[], value: string) {
+function pushUnique(list: string[], value: string, norm = (s: string) => s.toLowerCase()) {
   const v = value.trim();
-  if (v && !list.some((item) => item.toLowerCase() === v.toLowerCase())) list.push(v);
+  if (v && !list.some((item) => norm(item) === norm(v))) list.push(v);
 }
+
+const phoneDigits = (s: string) => s.replace(/\D/g, "").slice(-10);
 
 export function buildClients(jobs: Job[], notes: ClientNote[], reminderMonths: number, today = todayISO()): Client[] {
   const groups = new Map<string, Job[]>();
@@ -76,7 +78,7 @@ export function buildClients(jobs: Job[], notes: ClientNote[], reminderMonths: n
     const tags: string[] = [];
     const hazards: string[] = [];
     for (const job of newestFirst) {
-      pushUnique(phones, job.clientPhone);
+      pushUnique(phones, job.clientPhone, phoneDigits);
       pushUnique(addresses, job.clientAddress);
       for (const tag of job.tags) pushUnique(tags, tag);
     }
