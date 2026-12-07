@@ -157,6 +157,7 @@ const JOB_DEFAULTS: Omit<Job, "id" | "createdAt"> = {
   log: [],
   leadId: null,
   inspection: null,
+  diagram: null,
 };
 
 /**

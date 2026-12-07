@@ -74,6 +74,43 @@ export type Job = {
   /* v6 */
   /** Code and safety inspection of the vent run, if one was done on this visit. */
   inspection: Inspection | null;
+  /* v7 */
+  /** Hand-drawn sketch of the vent run (owned by src/lib/dvs/diagram.ts). */
+  diagram: VentDiagram | null;
+};
+
+/** Owned by src/lib/dvs/diagram.ts. A run from the dryer to the outside, piece by piece. */
+export type VentPieceKind =
+  | "dryer"
+  | "transition"
+  | "straight"
+  | "elbow90"
+  | "elbow45"
+  | "wall"
+  | "rise"
+  | "booster"
+  | "lintbox"
+  | "cap";
+
+export type VentPiece = {
+  id: string;
+  kind: VentPieceKind;
+  /** Feet of duct (transition, straight, wall, rise); 0 for fittings. */
+  lengthFt: number;
+  /** Elbows only: signed turn in degrees, + turns counterclockwise on the sketch. */
+  angle: number;
+  note: string;
+  /** Transition: "foil" | "semi" | "slinky". Cap: "wall" | "roof" | "soffit". Else "". */
+  variant: string;
+};
+
+export type VentDiagram = {
+  v: 1;
+  /** Ordered pieces from the dryer outward; the first is always the dryer. */
+  pieces: VentPiece[];
+  /** Mirrors the cap piece: "wall" | "roof" | "soffit", "" while the run is open. */
+  termination: string;
+  updatedAt: string;
 };
 
 export type InspectionAnswer = "pass" | "fail" | "na";

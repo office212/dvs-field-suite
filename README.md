@@ -54,7 +54,10 @@ care whether there's signal.
 
 **7:40 am, in the van.** The *Today* screen has the four appointments, which one is next and
 how long until it starts, who still owes money, whose annual cleaning comes due this month,
-and the warning that you're down to one foil-tape roll. Pick *20* on the ETA chips and
+and the warning that you're down to one foil-tape roll. Under the list, the **day map**: four
+numbered pins, about 31 miles of driving, and *leave by 8:05*. *Optimize* notices that the
+11:30 in Brooklyn and the 1:30 in Bay Ridge are backwards and offers to swap them; the
+confirmed 8:30 stays put. Pick *20* on the ETA chips and
 *"on my way, about 20 minutes"* goes out on WhatsApp; the appointment flips to *en route*.
 
 **8:30, first job.** *Start visit* on the appointment opens a job that already has the
@@ -65,12 +68,14 @@ shows last year's readings and offers to copy the duct details. The job clock st
 km/h or FPM) and the app normalizes it for a 4-inch duct, rates the flow band, flags a
 gas dryer running under 80 CFM, and checks the equivalent duct length (5 ft per 90°,
 2.5 ft per 45°) against the maker's limit you set for that dryer. Take extra readings at
-the hood and the app averages them for you.
+the hood and the app averages them for you. Gloves on and a brush in one hand? Tap the mic
+and say *"before forty two, after one sixty eight, three ninety elbows, bird nest"*: four
+fields fill in, the phone says it back, and *"undo"* takes back only what it just did.
 
 **8:55, the inspection.** The transition behind the dryer is white vinyl, there are three
 screws through the joints and the run is 22 ft with three elbows. The *Code inspection*
 does the arithmetic (39.5 ft developed length against a 35 ft limit), grades the system a
-**C**, and offers to put the fixes on the quote. The certificate gets a short inspection
+**C**, lets you **sketch the run** with your thumb (dryer, foil, 90° up, wall, cap) and and offers to put the fixes on the quote. The certificate gets a short inspection
 block; the full report is one tap away in Documents.
 
 **9:10, work done.** Tap the hazards you found. Each one suggests the add-on that fixes
@@ -86,7 +91,9 @@ there when you need them. *Mark paid · Zelle*.
 findings, work, photos, the signature and a QR code for your Google review page. Print it
 to PDF, or send the client a **link** to their own digital certificate (no app, no login,
 no photos, no street address in it). Circle the crushed hose on the photo before you send
-it, and post a branded before/after card to WhatsApp. If they'd rather pay later,
+it, and post a branded before/after card to WhatsApp, or tap *Make a video* and get a
+fifteen-second vertical **reel** (your logo, the before photo, 42 → 168 CFM counting up, the
+after photo, your phone number) ready for Instagram, TikTok or a WhatsApp status. If they'd rather pay later,
 *Request payment* sends the balance with Venmo, Cash App, PayPal and card links filled in, or
 shows a QR they can scan right there. The review ask goes out tomorrow.
 
@@ -108,10 +115,49 @@ It's October, so *Marketing* suggests the heating-season campaign to everyone du
 cleaning; the send queue walks you through them one tap each. Before bed, a *day pack*
 goes to the helper's phone with tomorrow's three jobs.
 
+**December.** *Insights* has a new banner: **Your season**. Tap it and the year plays back
+as a story: 93 vents, 1,897 feet of duct (45% of the way across the Verrazzano), 182 fire
+risks caught, the best month, the most loyal client. Every slide is a 1080×1920 card you can
+post.
+
 <p align="center">
   <img src="docs/shots/desktop-home.png" alt="Today on a laptop" width="100%">
   <br><sub>Same app on a laptop: your logo in the side rail, every screen a keystroke away.</sub>
 </p>
+
+## New in 7
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/shots/phone-voice.png" alt="Voice mode"></td>
+    <td width="25%"><img src="docs/shots/phone-sketch.png" alt="Sketch the run"></td>
+    <td width="25%"><img src="docs/shots/phone-route.png" alt="Day map"></td>
+    <td width="25%"><img src="docs/shots/phone-recap.png" alt="Your season"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Voice</b>: say the readings</sub></td>
+    <td align="center"><sub><b>Sketch</b>: draw the run</sub></td>
+    <td align="center"><sub><b>Day map</b>: route and leave-by</sub></td>
+    <td align="center"><sub><b>Your season</b>: the year as a story</sub></td>
+  </tr>
+</table>
+
+- **A new coat of paint.** A navy hero on *Today* with the day's progress ring, counting
+  numbers, a raised *New* button with a sliding pill under the bottom tabs, sheets you can
+  drag down, a proper dark theme, and screens that slide in instead of blinking.
+- **Hands-free voice.** Readings in any unit, traverse points, hazards, elbows, duct length,
+  the job clock, the safety checklist, notes, *next step*, *save*, *undo*. English and
+  Hebrew, numbers as words (*"one fifty five"*, *"ארבעים ושתיים"*), two commands in one
+  breath. It ignores *"hand me the brush"*.
+- **Sketch the run.** Tap pieces in order (transition, rigid, 90° up, 45°, wall, roof, booster,
+  lint box, cap) and the app draws it, totals the developed length, flags what's over the
+  limit, and puts the drawing on the certificate.
+- **Video reel.** A vertical before/after clip built on the phone from the job's own photos
+  and readings, in English, Spanish or Hebrew.
+- **Day map.** The day's stops on a map with the route line, drive time between stops,
+  leave-by times, a running-late warning, one-tap Waze / Google Maps / *on my way*, an
+  optimizer that respects confirmed times, and *Log miles* into expenses.
+- **Your season.** A recap story for the month, the quarter or all time, with share cards.
 
 ## Everything it does
 
@@ -410,7 +456,7 @@ The app is built for a thumb, but put it on a laptop and it's quick from the key
 
 ## עברית
 
-הממשק כולו זמין בעברית, מימין לשמאל, כולל הכתבה קולית בעברית. ההודעות ללקוח יוצאות
+הממשק כולו זמין בעברית, מימין לשמאל, כולל הכתבה קולית ופקודות קוליות בעברית ("לפני ארבעים ושתיים, אחרי מאה שישים ושמונה"). ההודעות ללקוח יוצאות
 באנגלית, בספרדית או בעברית, לפי הבחירה בכל עבודה.
 
 <table>
@@ -452,6 +498,11 @@ flowchart LR
 | Payment links, QR and requests | `src/lib/dvs/payments.ts`, `src/components/dvs/payments/*` |
 | Marketing audiences, presets, attribution | `src/lib/dvs/campaigns.ts`, `src/components/dvs/marketing/*` |
 | Crew sync packs (gzip, validation, merge) | `src/lib/dvs/sync.ts`, `src/components/dvs/sync/*` |
+| Voice commands (parser, number words in two languages) | `src/lib/dvs/voice.ts`, `src/components/dvs/voice/*` |
+| Run sketch (pieces, layout, developed length, PNG) | `src/lib/dvs/diagram.ts`, `src/components/dvs/diagram/*` |
+| Video reel (canvas scenes → MediaRecorder) | `src/lib/dvs/reel.ts`, `src/components/dvs/studio/reel/*` |
+| Day map (geocoding cache, tile renderer, route optimizer) | `src/lib/dvs/geo.ts`, `src/components/dvs/route/*` |
+| Season recap (stats, story, share cards) | `src/lib/dvs/recap.ts`, `src/components/dvs/recap/*` |
 | Brand (logo, palette) | `src/lib/dvs/brand.ts`, `public/brand/*` |
 | CSV / ICS exports | `src/lib/dvs/exporters.ts`, `ics.ts` |
 | Command palette registry and fuzzy search | `src/lib/dvs/commands.ts` |
@@ -464,7 +515,7 @@ flowchart LR
 A few decisions worth knowing:
 
 - **Nothing leaves the device** unless you send it. Messages open WhatsApp/SMS with the text filled in; you press send.
-- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer; v5 added leads, plans, the safety checklist and job history; v6 added the brand, proposals, campaigns, inspections and payment handles. Each step migrates the previous shape.
+- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer; v5 added leads, plans, the safety checklist and job history; v6 added the brand, proposals, campaigns, inspections and payment handles; v7 added the run sketch (no migration needed: older jobs simply have none). Each step migrates the previous shape.
 - **Saving is explicit.** The visit on screen autosaves as you work, but it goes into the job history (and takes parts off the shelf) only when you hit *Save*.
 - **Copy lives next to the markup.** Newer screens use a tiny `tx(lang, "English", "עברית")` helper; the customer-facing dictionary (with Spanish) stays in `i18n.ts`.
 - **Anything can add a palette command.** A screen calls `registerCommands()` at load and the palette picks it up.
@@ -503,7 +554,9 @@ overwrites anything.
 - [x] Online booking, payment requests, marketing campaigns
 - [x] Code inspection with a printable report
 - [ ] Spanish interface (customer documents and pages already speak it)
-- [ ] Route map for the day with drive times
+- [x] Route map for the day with drive times
+- [x] Voice mode, run sketches, video reels, a season recap
+- [ ] Text-message sending from the app (needs a server; links and WhatsApp cover it today)
 
 ---
 

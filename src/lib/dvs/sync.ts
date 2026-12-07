@@ -750,6 +750,8 @@ function cleanJob(v: unknown): Job | null {
     }),
     leadId: id(v.leadId),
     inspection: cleanInspection(v.inspection),
+    // Sketches stay on the phone that drew them; a pack never carries one.
+    diagram: null,
   };
   return withDefaults(job);
 }

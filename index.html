@@ -10,12 +10,49 @@
     />
     <meta name="theme-color" content="#FFFFFF" />
     <style>
-      /* Light shell before the app boots (default theme is light), so a
-         returning user never sees a dark flash. */
+      /* Shell before the app boots. Light by default; the script below
+         switches to dark for a returning dark-theme user, so neither sees a
+         flash of the other theme. */
       html {
-        background: #eceff4;
+        background: #edf0f5;
+      }
+      html[data-theme="dark"] {
+        background: #09111f;
+      }
+      .boot-splash {
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        place-items: center;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      .boot-splash img {
+        display: block;
+        height: 80px;
+        margin: 0 auto;
+      }
+      .boot-splash p {
+        margin: 20px 0 0;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.32em;
+        text-transform: uppercase;
+        color: #4f6079;
+        text-align: center;
+      }
+      html[data-theme="dark"] .boot-splash p {
+        color: #a0b0c8;
       }
     </style>
+    <script>
+      try {
+        var customerLink = /^#[cb]=/.test(location.hash);
+        if (!customerLink && localStorage.getItem("dvs-theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#101A2D");
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -32,7 +69,14 @@
     <meta property="og:image" content="./og.jpg" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash">
+        <div>
+          <img src="./brand/mark.webp" alt="" />
+          <p>DVS Field Suite</p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

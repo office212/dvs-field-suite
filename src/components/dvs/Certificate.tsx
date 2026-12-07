@@ -17,6 +17,7 @@ import { QrCode } from "./extras";
 import { readInspection, scoreInspection, SEVERITY_LABEL, VERDICT_LABEL } from "@/lib/dvs/inspection";
 import { lengthLine } from "./docs/documents";
 import { d } from "./docs/strings";
+import { DiagramBlock } from "./diagram/DiagramBlock";
 
 const LOCALES: Record<ReportLang, string> = { en: "en-US", es: "es-US", he: "he-IL" };
 
@@ -118,6 +119,8 @@ export function Certificate({
       </div>
 
       <InspectionBlock job={job} lang={lang} />
+
+      <DiagramBlock job={job} lang={lang} />
 
       {job.notes.trim() ? (
         <p className="mx-4 mb-4 rounded-lg bg-paper-soft px-3 py-3 text-sm">
