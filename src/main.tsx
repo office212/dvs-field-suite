@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { BookingView } from "./components/dvs/booking/BookingView";
 import { CustomerView } from "./components/dvs/CustomerView";
 import "./styles.css";
 import { toast } from "sonner";
@@ -15,16 +16,17 @@ Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, remo
 
 // A digital certificate link (#c=...) opens the read-only customer page
 // instead of the app: no stored data is loaded and no worker is installed.
-const customerLink = location.hash.startsWith("#c=");
+// A booking link (#b=...) opens the public "request a visit" page the same way.
+const customerLink = location.hash.startsWith("#c=") || location.hash.startsWith("#b=");
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{customerLink ? <CustomerView /> : <App />}</StrictMode>,
+  <StrictMode>{location.hash.startsWith("#b=") ? <BookingView /> : customerLink ? <CustomerView /> : <App />}</StrictMode>,
 );
 
-// Pasting a certificate link into a tab that already runs the app.
+// Pasting a certificate or booking link into a tab that already runs the app.
 if (!customerLink) {
   window.addEventListener("hashchange", () => {
-    if (location.hash.startsWith("#c=")) location.reload();
+    if (location.hash.startsWith("#c=") || location.hash.startsWith("#b=")) location.reload();
   });
 }
 

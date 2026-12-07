@@ -5,6 +5,7 @@ import { clampReading, fromCfm, sequentialJobId, todayISO, toCfm, uid, unitStep 
 import { idbStorage } from "./idb";
 import type {
   Lead,
+  Proposal,
   ServicePlan,
   Appointment,
   ClientNote,
@@ -147,6 +148,7 @@ const JOB_DEFAULTS: Omit<Job, "id" | "createdAt"> = {
   checklist: [],
   log: [],
   leadId: null,
+  inspection: null,
 };
 
 /**
@@ -203,10 +205,11 @@ type VentPhotoKey = "photoBefore" | "photoAfter";
 type MeterPhotoKey = "meterBefore" | "meterAfter";
 
 /** Collections that share the generic upsert/remove helpers. */
-export type CollectionKey = "appointments" | "expenses" | "stock" | "templates" | "plans" | "leads";
+export type CollectionKey = "appointments" | "expenses" | "stock" | "templates" | "plans" | "leads" | "proposals";
 type CollectionItem = {
   plans: ServicePlan;
   leads: Lead;
+  proposals: Proposal;
   appointments: Appointment;
   expenses: Expense;
   stock: StockItem;
@@ -233,6 +236,7 @@ type DvsState = {
   pinnedTools: string[];
   plans: ServicePlan[];
   leads: Lead[];
+  proposals: Proposal[];
   /** Undo history for the job on screen. Not persisted. */
   past: Job[];
   future: Job[];
@@ -314,6 +318,7 @@ type PersistedState = {
   pinnedTools: string[];
   plans: ServicePlan[];
   leads: Lead[];
+  proposals: Proposal[];
   screen: Screen;
 };
 
@@ -356,6 +361,7 @@ export const useDvs = create<DvsState>()(
       pinnedTools: ["ded", "convert", "energy"],
       plans: [],
       leads: [],
+      proposals: [],
       past: [],
       future: [],
       setHydrated: (hydrated) => set({ hydrated }),
@@ -805,6 +811,7 @@ export const useDvs = create<DvsState>()(
         pinnedTools: state.pinnedTools,
         plans: state.plans,
         leads: state.leads,
+        proposals: state.proposals,
         screen: state.screen,
       }),
       migrate: (persisted) => {
@@ -832,6 +839,7 @@ export const useDvs = create<DvsState>()(
           pinnedTools: state.pinnedTools ?? ["ded", "convert", "energy"],
           plans: state.plans ?? [],
           leads: state.leads ?? [],
+          proposals: state.proposals ?? [],
           screen: state.screen ?? "home",
         };
       },
@@ -886,7 +894,7 @@ export function exportBackup(): string {
   return JSON.stringify(
     {
       app: "dvs-field-suite",
-      version: 5,
+      version: 6,
       exportedAt: new Date().toISOString(),
       settings: state.settings,
       counter: state.counter,
@@ -898,6 +906,7 @@ export function exportBackup(): string {
       clientNotes: state.clientNotes,
       plans: state.plans,
       leads: state.leads,
+      proposals: state.proposals,
     },
     null,
     2,
@@ -924,6 +933,7 @@ export function importBackup(json: string): number {
     clientNotes?: ClientNote[];
     plans?: ServicePlan[];
     leads?: Lead[];
+    proposals?: Proposal[];
   };
   if (!data || !Array.isArray(data.archive)) throw new Error("invalid backup");
   const state = useDvs.getState();
@@ -947,6 +957,7 @@ export function importBackup(json: string): number {
     templates: mergeById(state.templates, data.templates),
     plans: mergeById(state.plans, data.plans),
     leads: mergeById(state.leads, data.leads),
+    proposals: mergeById(state.proposals, data.proposals),
     clientNotes: [...notes.filter((item) => item && !noteKeys.has(item.key)), ...state.clientNotes],
   });
   return incoming.length;

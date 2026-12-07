@@ -8,7 +8,7 @@ export type ReportLang = "en" | "es" | "he";
 /** The five steps of a visit, in field order. */
 export type JobStep = "intake" | "air" | "work" | "quote" | "send";
 /** Every top-level screen of the app. */
-export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights" | "leads" | "plans";
+export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights" | "leads" | "plans" | "proposals";
 export type FlowBand = "critical" | "poor" | "marginal" | "good" | "excellent";
 
 export type Localized = { en: string; es: string; he: string };
@@ -71,6 +71,30 @@ export type Job = {
   /** Short timestamped history of what happened on the job. */
   log: { at: string; text: string }[];
   leadId: string | null;
+  /* v6 */
+  /** Code and safety inspection of the vent run, if one was done on this visit. */
+  inspection: Inspection | null;
+};
+
+export type InspectionAnswer = "pass" | "fail" | "na";
+
+/** Owned by src/lib/dvs/inspection.ts: extend there-adjacent fields here only. */
+export type Inspection = {
+  at: string;
+  /** Checklist item id → answer. */
+  answers: Record<string, InspectionAnswer>;
+  /** Checklist item id → short note (what failed, where). */
+  notes: Record<string, string>;
+  /** The run as measured for the length check. */
+  run: {
+    straightFt: number;
+    elbows90: number;
+    elbows45: number;
+    diameterIn: number;
+    material: "rigid" | "semi-rigid" | "foil" | "vinyl" | "unknown";
+    /** Dryer manufacturer's own limit from the install manual, when known. */
+    manufacturerMaxFt: number | null;
+  };
 };
 
 export type SavedJob = {
@@ -241,4 +265,53 @@ export type Lead = {
   value: number;
   note: string;
   jobId: string | null;
+};
+
+/* ------------------------------------------------------------------ */
+/* v6: proposals for bigger work (re-routes, booster fans, installs)   */
+/* ------------------------------------------------------------------ */
+
+export type ProposalStatus = "draft" | "sent" | "accepted" | "declined";
+
+export type ProposalLine = {
+  id: string;
+  /** "part" lines can draw down van stock when the job is done. */
+  kind: "part" | "labor" | "other";
+  text: string;
+  qty: number;
+  unitPrice: number;
+  /** Optional stock item this part comes from. */
+  stockId: string | null;
+};
+
+export type ProposalOption = {
+  id: string;
+  /** e.g. "Good / Better / Best" or "Re-route through the side wall". */
+  name: string;
+  summary: string;
+  lines: ProposalLine[];
+};
+
+export type Proposal = {
+  id: string;
+  createdAt: string;
+  number: string;
+  clientName: string;
+  clientPhone: string;
+  clientAddress: string;
+  title: string;
+  /** Template the proposal started from (reroute, booster, install, custom). */
+  kind: string;
+  options: ProposalOption[];
+  /** Option the client picked, once accepted. */
+  chosenOptionId: string | null;
+  taxPct: number;
+  validDays: number;
+  depositPct: number;
+  status: ProposalStatus;
+  note: string;
+  sentAt: string | null;
+  decidedAt: string | null;
+  jobId: string | null;
+  leadId: string | null;
 };

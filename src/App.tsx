@@ -1,3 +1,4 @@
+import { ProposalsScreen } from "@/components/dvs/screens/Proposals";
 import { Logo, LogoMark } from "@/components/dvs/Logo";
 import {
   Check,
@@ -265,6 +266,8 @@ function ScreenBody({ screen }: { screen: Screen }) {
       return <LeadsScreen />;
     case "plans":
       return <PlansScreen />;
+    case "proposals":
+      return <ProposalsScreen />;
     case "intake":
       return <IntakePanel />;
     case "air":
