@@ -19,6 +19,7 @@ import {
 import { useDvs } from "@/lib/dvs/store";
 import { tx, useTx } from "@/lib/dvs/tx";
 import type { Lead, LeadStatus } from "@/lib/dvs/types";
+import { BookingButtons, BookingSheets } from "../booking/BookingSheets";
 import { BarList } from "../charts";
 import { ConfirmSheet } from "../leads/ConfirmSheet";
 import { LeadCard } from "../leads/LeadCard";
@@ -127,6 +128,7 @@ export function LeadsScreen() {
       }
       action={
         <div className="flex gap-2">
+          <BookingButtons />
           {leads.length ? (
             <Btn onClick={exportLeads} title={L("Export CSV", "ייצוא CSV")}>
               <Download className="size-4" />
@@ -145,6 +147,7 @@ export function LeadsScreen() {
   const sheets = (
     <>
       <LeadSheet />
+      <BookingSheets />
       <ConfirmSheet
         open={starting !== null}
         onClose={() => askStart(null)}

@@ -1,8 +1,9 @@
 import { addMonthsISO, isoFromDate, todayISO } from "./calc";
 import { registerCommands } from "./commands";
+import { markAccepted, markDeclined, markSent, newProposal, type ProposalKind } from "./proposals";
 import { freshJob, useDvs } from "./store";
 import { tx } from "./tx";
-import type { Appointment, Expense, ExpenseCategory, Job, PayMethod, SavedJob } from "./types";
+import type { Appointment, Expense, ExpenseCategory, Job, PayMethod, Proposal, SavedJob } from "./types";
 
 /**
  * A believable six-month book for trying the app (and for the README
@@ -202,6 +203,57 @@ export function buildDemo() {
   return { jobs, appointments, expenses, today, nextYear: addMonthsISO(today, 12) };
 }
 
+/** A handful of proposals across the pipeline: drafts, sent, won, lost. */
+function demoProposals(existing: Proposal[]): Proposal[] {
+  const s = useDvs.getState();
+  const daysAgo = (n: number, hour = 10) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    d.setHours(hour, 0, 0, 0);
+    return d.toISOString();
+  };
+  const specs: {
+    kind: ProposalKind;
+    name: string;
+    phone: string;
+    address: string;
+    created: number;
+    status: "draft" | "sent" | "accepted" | "declined";
+    decided?: number;
+    pick?: number;
+    note?: string;
+    title?: string;
+  }[] = [
+    { kind: "booster", name: "Linda Romano", phone: "718-555-0142", address: "77 Amboy Rd, Staten Island, NY", created: 1, status: "draft", note: "Run is 48 ft equivalent through the finished basement ceiling." },
+    { kind: "reroute", name: "David Katz", phone: "347-555-0188", address: "1420 Ocean Pkwy, Brooklyn, NY", created: 4, status: "sent", note: "Current run goes up and over the boiler with four elbows." },
+    { kind: "multiunit", name: "Bay Ridge Management", phone: "917-555-0107", address: "8810 4th Ave, Brooklyn, NY", created: 26, status: "sent", title: "Six-unit building dryer vent service", note: "Super is Victor, buzz 1A. Roof access through the bulkhead." },
+    { kind: "wall", name: "Esther Friedman", phone: "732-555-0175", address: "15 Forest Ave, Lakewood, NJ", created: 9, status: "accepted", decided: 2, pick: 1, note: "Laundry moved upstairs; new exit through the brick on the side yard." },
+    { kind: "transition", name: "Carlos Rivera", phone: "718-555-0163", address: "302 Victory Blvd, Staten Island, NY", created: 40, status: "accepted", decided: 36, pick: 1 },
+    { kind: "roof", name: "Thomas Murphy", phone: "201-555-0119", address: "41 Broadway, Bayonne, NJ", created: 33, status: "declined", decided: 20, note: "Went with the roofer's own guy." },
+  ];
+  const made: Proposal[] = [];
+  specs.forEach((spec, index) => {
+    let p = newProposal(
+      spec.kind,
+      { settings: s.settings, stock: s.stock, proposals: [...existing, ...made] },
+      {
+        id: `demo-prop-${index + 1}`,
+        createdAt: daysAgo(spec.created),
+        clientName: spec.name,
+        clientPhone: spec.phone,
+        clientAddress: spec.address,
+        note: spec.note ?? "",
+        ...(spec.title ? { title: spec.title } : {}),
+      },
+    );
+    if (spec.status !== "draft") p = { ...markSent(p), sentAt: daysAgo(spec.created, 15) };
+    if (spec.status === "accepted") p = { ...markAccepted(p, p.options[spec.pick ?? 1]?.id ?? p.options[0].id), decidedAt: daysAgo(spec.decided ?? 0, 12) };
+    if (spec.status === "declined") p = { ...markDeclined(p), decidedAt: daysAgo(spec.decided ?? 0, 12) };
+    made.push(p);
+  });
+  return made;
+}
+
 export function loadDemoBusiness() {
   const demo = buildDemo();
   const s = useDvs.getState();
@@ -211,6 +263,7 @@ export function loadDemoBusiness() {
     archive: [...demo.jobs, ...fresh.archive].sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1)),
     appointments: [...demo.appointments, ...fresh.appointments],
     expenses: [...demo.expenses, ...fresh.expenses],
+    proposals: [...demoProposals(fresh.proposals), ...fresh.proposals],
   });
   return { jobs: demo.jobs.length, appointments: demo.appointments.length, expenses: demo.expenses.length, lang: s.settings.uiLang };
 }
@@ -221,6 +274,7 @@ export function removeDemoBusiness() {
     archive: s.archive.filter((entry) => !(entry.job.tags ?? []).includes("demo")),
     appointments: s.appointments.filter((item) => !item.id.startsWith("demo-")),
     expenses: s.expenses.filter((item) => !item.id.startsWith("demo-")),
+    proposals: s.proposals.filter((item) => !item.id.startsWith("demo-")),
   });
 }
 

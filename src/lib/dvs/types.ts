@@ -340,6 +340,10 @@ export type CampaignRecipient = {
   /** null until the tech sends it from the queue. */
   sentAt: string | null;
   skipped: boolean;
+  /** clientKey-style key ("p:digits", "a:address") used for attribution and opt-outs. */
+  clientKey?: string;
+  /** Per-recipient template values captured at creation ({firstName}, {lastVisit}...). */
+  vars?: Record<string, string>;
 };
 
 export type Campaign = {
@@ -354,4 +358,12 @@ export type Campaign = {
   /** Jobs booked from this campaign's recipients after it started (filled by attribution). */
   bookedJobIds: string[];
   status: "draft" | "sending" | "done";
+  /** Language the message is written in (drives date formatting in variables). */
+  lang?: ReportLang;
+  /** Message preset the campaign started from (fall, spring, winback...). */
+  presetId?: string;
+  /** When the first message went out; attribution counts jobs from here on. */
+  startedAt?: string | null;
+  /** Email subject line, for email campaigns. */
+  subject?: string;
 };
