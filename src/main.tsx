@@ -1,24 +1,36 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { CustomerView } from "./components/dvs/CustomerView";
 import "./styles.css";
 import { toast } from "sonner";
 import { useDvs } from "./lib/dvs/store";
 import { loadDemoBusiness, removeDemoBusiness } from "./lib/dvs/demo";
+import { openDocs } from "./components/dvs/docs/state";
+import { buildShareLink } from "./lib/dvs/sharelink";
 
 // Console handle for power users and for the README screenshot script:
 // __dvs.store.getState() shows everything the app knows.
-Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness } });
+Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness, openDocs, buildShareLink } });
+
+// A digital certificate link (#c=...) opens the read-only customer page
+// instead of the app: no stored data is loaded and no worker is installed.
+const customerLink = location.hash.startsWith("#c=");
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{customerLink ? <CustomerView /> : <App />}</StrictMode>,
 );
+
+// Pasting a certificate link into a tab that already runs the app.
+if (!customerLink) {
+  window.addEventListener("hashchange", () => {
+    if (location.hash.startsWith("#c=")) location.reload();
+  });
+}
 
 // Offline support: register the service worker in production builds only.
 // A new version waits until the user taps "Update", so a job in progress is never reloaded.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (!customerLink && import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("./sw.js")

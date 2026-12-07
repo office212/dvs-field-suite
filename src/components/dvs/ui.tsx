@@ -12,7 +12,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-line bg-surface p-4">
+    <section className="min-w-0 rounded-xl border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-xs font-bold tracking-widest text-muted uppercase">{title}</h2>
         {action}

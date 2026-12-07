@@ -25,16 +25,17 @@ import { baseVars, fillTemplate, TEMPLATE_KEYS } from "@/lib/dvs/templates";
 import { tx, useTx } from "@/lib/dvs/tx";
 import type { Accent, CustomCatalogItem, MessageTemplate, Settings } from "@/lib/dvs/types";
 import { Num } from "../tools/kit";
+import { askNotificationPermission, backupNow } from "../Background";
 import { Badge, Btn, controlClass, Field, Section, Segment, Sheet, Toggle } from "../ui";
 
-export const APP_VERSION = "4.0";
+export const APP_VERSION = "5.0";
 const REPO_URL = "https://github.com/office212/dvs-field-suite";
 
 /* ------------------------------------------------------------------ */
 /* Jump-to-section, reachable from the command palette                  */
 /* ------------------------------------------------------------------ */
 
-type SectionId = "business" | "appearance" | "work" | "pricebook" | "templates" | "data" | "about";
+type SectionId = "business" | "appearance" | "work" | "safety" | "pricebook" | "templates" | "data" | "about";
 
 const useSettingsUi = create<{ target: SectionId | null; setTarget: (target: SectionId | null) => void }>((set) => ({
   target: null,
@@ -170,6 +171,7 @@ export function SettingsOverlay() {
     { id: "business", label: L("Business", "עסק") },
     { id: "appearance", label: L("Look", "מראה") },
     { id: "work", label: L("Work", "עבודה") },
+    { id: "safety", label: L("Safety", "בטיחות") },
     { id: "pricebook", label: L("Price book", "מחירון") },
     { id: "templates", label: L("Messages", "הודעות") },
     { id: "data", label: L("Data", "נתונים") },
@@ -207,6 +209,7 @@ export function SettingsOverlay() {
         <BusinessSection />
         <AppearanceSection />
         <WorkSection />
+        <SafetySection />
         <PriceBookSection />
         <TemplatesSection />
         <DataSection />
@@ -407,6 +410,36 @@ function WorkSection() {
             <Num label={L("Monthly revenue goal", "יעד הכנסה חודשי")} suffix="$" step={100} value={settings.monthlyGoal} onChange={(monthlyGoal) => patchSettings({ monthlyGoal })} />
             <Num label={L("Mileage rate", "תעריף נסיעה")} suffix="$/mi" step={0.01} value={settings.mileageRate} onChange={(mileageRate) => patchSettings({ mileageRate })} />
           </div>
+          <Toggle
+            on={settings.notifyAppts}
+            onChange={(on) => {
+              if (!on) return patchSettings({ notifyAppts: false });
+              void askNotificationPermission().then((granted) => {
+                patchSettings({ notifyAppts: true });
+                if (!granted) toast.message(L("Alerts will show inside the app only (notifications are blocked).", "ההתראות יופיעו רק בתוך האפליקציה (הודעות מערכת חסומות)."));
+              });
+            }}
+            label={L("Heads-up 30 minutes before each appointment", "התראה 30 דקות לפני כל תור")}
+            hint={L("Works while the app is open or in the background tab.", "עובד כשהאפליקציה פתוחה או ברקע.")}
+          />
+          <div>
+            <Label>{L("Remind me to back up every", "תזכורת לגיבוי כל")}</Label>
+            <Segment
+              value={String(settings.backupEveryDays)}
+              onChange={(id) => patchSettings({ backupEveryDays: Number(id) })}
+              options={[
+                { id: "3", label: L("3 days", "3 ימים") },
+                { id: "7", label: L("Week", "שבוע") },
+                { id: "30", label: L("Month", "חודש") },
+                { id: "0", label: L("Never", "אף פעם") },
+              ]}
+            />
+            {settings.lastBackupAt ? (
+              <p className="mt-1 text-xs text-faint">
+                {L("Last backup", "גיבוי אחרון")}: {new Date(settings.lastBackupAt).toLocaleString(settings.uiLang === "he" ? "he-IL" : "en-US")}
+              </p>
+            ) : null}
+          </div>
           <p className="text-xs text-faint">
             {L(
               "Mileage rate is what a mile costs you, used for expense and margin math. Check the current IRS standard rate each January.",
@@ -414,6 +447,77 @@ function WorkSection() {
             )}
           </p>
         </div>
+      </Section>
+    </Block>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Safety checklist                                                    */
+/* ------------------------------------------------------------------ */
+
+function SafetySection() {
+  const L = useTx();
+  const items = useDvs((state) => state.settings.safetyItems);
+  const patchSettings = useDvs((state) => state.patchSettings);
+  const [draft, setDraft] = useState("");
+  const set = (safetyItems: Settings["safetyItems"]) => patchSettings({ safetyItems });
+  return (
+    <Block id="safety">
+      <Section title={L("Safety checklist", "רשימת בטיחות")}>
+        <p className="mb-3 text-xs text-faint">
+          {L("Shown on the Work step of every visit. Ticks are saved with the job.", "מופיעה בשלב העבודה בכל ביקור. הסימונים נשמרים עם העבודה.")}
+        </p>
+        <ul className="space-y-2">
+          {items.map((item, index) => (
+            <li key={item.id} className="flex items-center gap-2">
+              <input
+                className={cn(controlClass, "h-11 min-w-0 flex-1 text-sm")}
+                value={item.text}
+                onChange={(event) => set(items.map((it) => (it.id === item.id ? { ...it, text: event.target.value } : it)))}
+              />
+              <button
+                type="button"
+                disabled={index === 0}
+                className="grid size-11 place-items-center rounded-lg border border-line text-muted disabled:opacity-30"
+                onClick={() => {
+                  const next = [...items];
+                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                  set(next);
+                }}
+                aria-label={L("Move up", "הזז למעלה")}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="grid size-11 place-items-center rounded-lg border border-line text-danger"
+                onClick={() => set(items.filter((it) => it.id !== item.id))}
+                aria-label={L("Remove", "הסר")}
+              >
+                <X className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = draft.trim();
+            if (!text) return;
+            set([...items, { id: uid("sf"), text }]);
+            setDraft("");
+          }}
+        >
+          <input className={cn(controlClass, "min-w-0 flex-1")} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={L("Add an item…", "הוסף פריט…")} />
+          <Btn type="submit" tone="accent">
+            {L("Add", "הוסף")}
+          </Btn>
+        </form>
+        <button type="button" className="mt-3 text-xs font-semibold text-muted" onClick={() => set(DEFAULT_SETTINGS.safetyItems)}>
+          {L("Restore the default list", "שחזר את רשימת ברירת המחדל")}
+        </button>
       </Section>
     </Block>
   );
@@ -889,7 +993,7 @@ function DataSection() {
   const pct = usage && usage.quota > 0 ? Math.min(100, (usage.used / usage.quota) * 100) : 0;
 
   function exportFile() {
-    download(`dvs-backup-${new Date().toISOString().slice(0, 10)}.json`, exportBackup(), "application/json");
+    void backupNow();
   }
 
   function importFile(file: File | undefined) {

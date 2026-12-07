@@ -174,6 +174,14 @@
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* Mixed-direction text (an English address on a Hebrew screen): let each
+   line pick its own direction from its first strong character, so
+   "850 Coney Island Ave" doesn't render as "Coney Island Ave 850". */
+[dir="rtl"] .truncate,
+[dir="rtl"] .bidi {
+  unicode-bidi: plaintext;
+}
+
 .font-he {
   font-family: "Heebo", "Barlow", ui-sans-serif, sans-serif;
 }
@@ -265,8 +273,75 @@ input[type="checkbox"] {
     box-shadow: none !important;
   }
 
+  /* Documents center and the customer link page set
+     body[data-printing="doc"]: then only #print-doc prints and the
+     certificate stays out. Everything that does not hold the document is
+     removed from the flow (not just hidden), so a long statement can run
+     onto further pages without blank ones after it. */
+  body[data-printing="doc"] > :not(:has(#print-doc)) {
+    display: none !important;
+  }
+
+  body[data-printing="doc"] #certificate {
+    display: none !important;
+  }
+
+  body[data-printing="doc"] #print-doc,
+  body[data-printing="doc"] #print-doc * {
+    visibility: visible;
+  }
+
   @page {
     size: letter;
     margin: 12mm;
+  }
+}
+
+/* Printable documents (Documents center, customer certificate page). */
+@media print {
+  /* Wrappers around #print-doc: overlay, scroller, layout grid. */
+  .doc-print-reset {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  #print-doc {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html:has(body[data-printing="doc"]) {
+    background: #ffffff !important;
+  }
+
+  /* The page margin comes from @page; the sheet itself goes edge to edge,
+     on white paper rather than the cream screen tone. */
+  .doc-paper {
+    background: #ffffff !important;
+    max-width: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* Rows may move to the next page, but never split across two. */
+  #print-doc tr,
+  #print-doc .doc-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #print-doc thead {
+    display: table-header-group;
   }
 }
