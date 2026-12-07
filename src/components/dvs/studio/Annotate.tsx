@@ -171,7 +171,7 @@ export function Annotate({
   const canUndo = !!history && history.at > 0;
   const canRedo = !!history && history.at < history.stack.length - 1;
   const dirty = canUndo;
-  const accent = useRef(cssVar("--color-accent", "#e85d00")).current;
+  const [accent] = useState(() => cssVar("--color-accent", "#e85d00"));
   const color = colorId === "accent" ? accent : FIXED_COLORS[colorId];
 
   /* ---------- load ---------- */
@@ -631,7 +631,7 @@ export function Annotate({
                   }
                 }}
                 onBlur={() => commitText()}
-                className="absolute rounded-md border border-white/40 bg-black/60 px-1 font-bold outline-none"
+                className="absolute rounded-md border border-white/40 bg-black/60 px-1 font-bold outline-none select-text"
                 style={{
                   left: textDraft.at.x * k - textCss * 0.3,
                   top: textDraft.at.y * k - textCss * 0.7,
