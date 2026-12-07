@@ -5,12 +5,15 @@
    - Navigations: network-first with cache fallback.
    - Hashed build files (/assets/): cache-first (they never change).
    - Everything else (manifest, icons, ...): stale-while-revalidate. */
-const CACHE = "dvs-field-suite-v4";
+const CACHE = "dvs-field-suite-v6";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./favicon.svg",
+  "./favicon.png",
+  "./brand/logo.webp",
+  "./brand/logo-dark.webp",
+  "./brand/mark.webp",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];

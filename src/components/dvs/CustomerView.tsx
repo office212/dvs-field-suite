@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/dvs/brand";
 import { Check, Globe, MessageCircle, Phone, Printer, Star } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatISODate, formatMonthYear, money } from "@/lib/dvs/calc";
@@ -114,8 +115,13 @@ export function CustomerCard({ data }: { data: CertPayload }) {
       lang={lang}
       className={`doc-paper overflow-hidden rounded-2xl border border-paper-line bg-paper text-paper-ink shadow-sm ${lang === "he" ? "font-he" : ""}`}
     >
-      <header className="bg-ink px-5 py-5 text-paper">
-        <p className="text-xs font-bold tracking-widest text-accent uppercase">
+      {/dryer\s*vent/i.test(data.b.n) ? (
+        <div className="flex justify-center bg-paper px-5 pt-5 pb-4">
+          <img src={BRAND.logo} alt={data.b.n} className="h-24 w-auto object-contain" />
+        </div>
+      ) : null}
+      <header className="border-t-4 border-[#C2570B] bg-[#1B365D] px-5 py-5 text-paper">
+        <p className="text-xs font-bold tracking-widest text-[#F0A25E] uppercase">
           {L(data.k === "e" ? "estimateTitle" : "certTitle")}
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{data.b.n}</h1>

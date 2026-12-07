@@ -16,6 +16,7 @@
   --color-faint: #8494ab;
   --color-accent: #e85d00;
   --color-accent-soft: #fdebd8;
+  --color-navy: #1b365d;
   --color-ink: #0b1320;
   --color-danger: #e11d48;
   --color-danger-soft: #fde8ec;
@@ -54,6 +55,7 @@
     --color-faint: #6d7c96;
     --color-accent: #ff6b00;
     --color-accent-soft: #3a220f;
+    --color-navy: #9db7dc;
     --color-danger: #fb7185;
     --color-danger-soft: #3a1c28;
     --color-ok: #34d399;
@@ -105,6 +107,8 @@
 
 /* Accent palettes. Orange is the default from @theme; the rest override
    just the accent tokens, in both themes. */
+:root[data-accent="brand"] { --color-accent: #c2570b; --color-accent-soft: #fbeadc; --color-navy: #1b365d; }
+:root[data-theme="dark"][data-accent="brand"] { --color-accent: #e8892f; --color-accent-soft: #3a2410; --color-navy: #9db7dc; }
 :root[data-accent="blue"] { --color-accent: #2563eb; --color-accent-soft: #e3ebfd; }
 :root[data-accent="green"] { --color-accent: #15803d; --color-accent-soft: #e3f4e8; }
 :root[data-accent="violet"] { --color-accent: #7c3aed; --color-accent-soft: #efe7fd; }
@@ -165,6 +169,8 @@
   to { transform: rotate(360deg); }
 }
 .boot-spin { animation: boot-spin 1.6s linear infinite; }
+@keyframes boot-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.94); opacity: 0.75; } }
+.boot-pulse { animation: boot-pulse 1.4s ease-in-out infinite; }
 
 @keyframes bar-grow {
   from { transform: scaleY(0); }

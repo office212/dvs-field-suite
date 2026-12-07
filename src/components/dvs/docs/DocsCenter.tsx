@@ -14,7 +14,7 @@ import type { Job, ReportLang } from "@/lib/dvs/types";
 import { CustomerCard } from "../CustomerView";
 import { QrCode } from "../extras";
 import { Btn, controlClass, EmptyState, Field, Segment, SelectField, Toggle, WhatsAppIcon } from "../ui";
-import { EstimateDoc, InvoiceDoc, PlanDoc, ReceiptDoc, StatementDoc } from "./documents";
+import { EstimateDoc, InspectionDoc, InvoiceDoc, PlanDoc, ReceiptDoc, StatementDoc } from "./documents";
 import { copyCertLink, sendCertLinkOnWhatsApp } from "./linkActions";
 import { docJobs, openDocs, useDocs, type DocType } from "./state";
 import { d, LANG_OPTIONS } from "./strings";
@@ -28,7 +28,7 @@ registerCommands((lang) => {
       id: "docs-open",
       group,
       title: L("Documents", "מסמכים"),
-      keywords: "print pdf paper invoice estimate receipt statement agreement הדפסה חשבונית קבלה",
+      keywords: "print pdf paper invoice estimate receipt statement agreement inspection הדפסה חשבונית קבלה",
       run: () => openDocs("invoice"),
     },
     {
@@ -132,7 +132,8 @@ function DocsOverlay() {
 
   const jobs = useMemo(() => docJobs(current, archive), [current, archive]);
   const paidJobs = useMemo(() => jobs.filter((job) => job.payStatus === "paid"), [jobs]);
-  const pool = kind === "receipt" ? paidJobs : jobs;
+  const inspectedJobs = useMemo(() => jobs.filter((job) => job.inspection), [jobs]);
+  const pool = kind === "receipt" ? paidJobs : kind === "inspection" ? inspectedJobs : jobs;
   const job = pool.find((item) => item.id === jobId) ?? pool[0] ?? null;
 
   const clients = useMemo(
@@ -152,6 +153,7 @@ function DocsOverlay() {
     { id: "receipt", label: L("Receipt", "קבלה") },
     { id: "statement", label: L("Statement", "דף חשבון") },
     { id: "plan", label: L("Plan", "תוכנית") },
+    { id: "inspection", label: L("Inspection", "בדיקת תקן") },
     { id: "link", label: L("Digital link", "קישור דיגיטלי") },
   ];
 
@@ -200,6 +202,18 @@ function DocsOverlay() {
           body={L(
             "Create a plan on the Plans screen, then print its agreement here.",
             "צרו תוכנית במסך התוכניות ואז הדפיסו כאן את ההסכם.",
+          )}
+        />
+      );
+  } else if (kind === "inspection") {
+    if (job) doc = <InspectionDoc job={job} settings={settings} lang={lang} />;
+    else
+      empty = (
+        <EmptyState
+          title={L("No inspections yet", "אין עדיין בדיקות תקן")}
+          body={L(
+            "Start a code inspection on the visit's work step and the report shows up here.",
+            "התחילו בדיקת תקן בשלב העבודה של הביקור והדוח יופיע כאן.",
           )}
         />
       );
@@ -266,7 +280,7 @@ function DocsOverlay() {
                 <Segment value={lang} options={LANG_OPTIONS} onChange={setLang} />
               </Group>
 
-              {kind === "invoice" || kind === "estimate" || kind === "receipt" || kind === "link" ? jobPicker : null}
+              {kind === "invoice" || kind === "estimate" || kind === "receipt" || kind === "inspection" || kind === "link" ? jobPicker : null}
 
               {(kind === "invoice" || kind === "estimate") && job ? (
                 <Field label={kind === "invoice" ? L("Issue date", "תאריך הפקה") : L("Estimate date", "תאריך ההצעה")}>

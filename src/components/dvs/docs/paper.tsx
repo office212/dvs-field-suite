@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/dvs/brand";
 import type { ReactNode } from "react";
 import { money } from "@/lib/dvs/calc";
 import { COMPANY } from "@/lib/dvs/content";
@@ -44,8 +45,8 @@ export function Letterhead({
   return (
     <header className="flex flex-wrap items-start justify-between gap-6 border-b-4 border-accent pb-5">
       <div className="min-w-0">
-        <p className="text-xl font-extrabold tracking-tight">{settings.businessName.trim() || COMPANY.name}</p>
-        <p className="text-paper-muted">{COMPANY.region}</p>
+        <img src={settings.logo || BRAND.logo} alt={settings.businessName.trim() || COMPANY.name} className="h-20 w-auto max-w-[16rem] object-contain" />
+        <p className="mt-2 text-paper-muted">{COMPANY.region}</p>
         {contact.length ? (
           <p className="mt-1" dir="ltr">
             {contact.join(" · ")}

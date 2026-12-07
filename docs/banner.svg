@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="DVS Field Suite">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b1320"/>
-      <stop offset="1" stop-color="#152238"/>
+      <stop offset="0" stop-color="#0d1c33"/>
+      <stop offset="1" stop-color="#1b365d"/>
     </linearGradient>
     <linearGradient id="arc" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#e11d48"/>
@@ -17,7 +17,7 @@
   <rect width="1280" height="400" rx="22" fill="url(#grid)"/>
 
   <!-- airflow streaks -->
-  <g stroke="#ff6b00" stroke-linecap="round" fill="none" opacity=".9">
+  <g stroke="#e07b2c" stroke-linecap="round" fill="none" opacity=".9">
     <path d="M70 300 C 260 300, 330 250, 520 250" stroke-width="3" stroke-opacity=".55"/>
     <path d="M70 322 C 280 322, 360 280, 560 280" stroke-width="2" stroke-opacity=".35"/>
     <path d="M70 278 C 240 278, 300 222, 480 222" stroke-width="2" stroke-opacity=".25"/>
@@ -40,9 +40,9 @@
     <text y="90" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="15" letter-spacing="3" fill="#93a0b8">AIRFLOW RECOVERY</text>
   </g>
 
-  <text x="70" y="120" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#ff6b00">DRYER VENT SERVICES · NY / NJ</text>
+  <text x="70" y="120" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#e07b2c">DRYER VENT SERVICES · NY / NJ</text>
   <text x="66" y="198" font-family="Helvetica, Arial, sans-serif" font-size="76" font-weight="800" fill="#f4f7fb" letter-spacing="-1.5">DVS Field Suite</text>
-  <text x="70" y="240" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="20" fill="#93a0b8">the whole business in one offline app — van, ladder, roof, office</text>
+  <text x="70" y="240" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17" fill="#93a0b8">the whole business in one offline app — van, ladder, roof, office</text>
   <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="15" fill="#f4f7fb">
     <rect x="70" y="345" width="92" height="30" rx="6" fill="#ffffff" fill-opacity=".08"/>
     <text x="116" y="365" text-anchor="middle">offline</text>
@@ -50,7 +50,7 @@
     <text x="231" y="365" text-anchor="middle">no backend</text>
     <rect x="300" y="345" width="78" height="30" rx="6" fill="#ffffff" fill-opacity=".08"/>
     <text x="339" y="365" text-anchor="middle">EN·HE</text>
-    <rect x="388" y="345" width="54" height="30" rx="6" fill="#ff6b00"/>
+    <rect x="388" y="345" width="54" height="30" rx="6" fill="#e07b2c"/>
     <text x="415" y="365" text-anchor="middle" fill="#0b1320" font-weight="700">⌘K</text>
   </g>
 </svg>

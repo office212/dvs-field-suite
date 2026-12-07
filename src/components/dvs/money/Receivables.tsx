@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, FolderOpen, Send } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FolderOpen, HandCoins, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -10,6 +10,7 @@ import { fillTemplate, jobVars } from "@/lib/dvs/templates";
 import { localeOf, useTx } from "@/lib/dvs/tx";
 import type { Job, PayMethod } from "@/lib/dvs/types";
 import { templateBody } from "../clients/ClientSheet";
+import { openPaymentRequest } from "../payments/state";
 import { Badge, Btn, EmptyState, Section, Sheet, WhatsAppIcon } from "../ui";
 
 // "Invoice" is how a job was billed, not how money arrived, so it is not offered here.
@@ -144,6 +145,9 @@ export function ReceivablesTab({ jobs }: { jobs: Job[] }) {
                       <WhatsAppIcon className="size-4" /> {L("Remind", "תזכורת")}
                     </a>
                   ) : null}
+                  <Btn onClick={() => openPaymentRequest({ jobId: row.job.id })}>
+                    <HandCoins className="size-4" /> {L("Request", "בקשת תשלום")}
+                  </Btn>
                   <Btn onClick={() => setConfirm({ kind: "load", id: row.job.id })}>
                     <FolderOpen className="size-4" /> {L("Open", "פתח")}
                   </Btn>

@@ -1,3 +1,4 @@
+import { loadImage as loadBrandImage, logoSrc } from "@/lib/dvs/brand";
 import { ClipboardCopy, Download, ImageDown, LoaderCircle, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -58,6 +59,7 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
       ]);
       if (before.failed || after.failed) toast.error(L("A photo could not be read; the card shows a blank box.", "לא ניתן לקרוא תמונה; בכרטיס תופיע מסגרת ריקה."));
       await ensureFonts(cardFontSpecs(lang));
+      const logo = await loadBrandImage(logoSrc(settings, true));
       const canvas = renderCard({
         variant,
         lang,
@@ -74,6 +76,7 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
         pct: m.pct,
         band: m.band,
         tasks: job.actions.length,
+        logo,
       });
       const png = await canvasToBlob(canvas, "image/png");
       if (run !== runRef.current) return;
@@ -101,6 +104,7 @@ export function ShareCardSheet({ open, onClose }: { open: boolean; onClose: () =
     settings.phone,
     settings.site,
     settings.accent,
+    settings.logo,
     job.serviceDate,
     job.actions.length,
     firstName,

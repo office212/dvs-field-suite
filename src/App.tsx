@@ -1,3 +1,8 @@
+import { PaymentSheets } from "@/components/dvs/payments";
+import { SyncSheet } from "@/components/dvs/sync/SyncSheet";
+import { MarketingScreen } from "@/components/dvs/screens/Marketing";
+import { ProposalsScreen } from "@/components/dvs/screens/Proposals";
+import { Logo, LogoMark } from "@/components/dvs/Logo";
 import {
   Check,
   History,
@@ -24,6 +29,7 @@ import "@/lib/dvs/demo";
 import { cn } from "@/lib/cn";
 import { AirPanel, DispatchPanel, EvidencePanel, IntakePanel, JobsOverlay, QuotePanel, WorkPanel } from "@/components/dvs/panels";
 import { SafetyChecklist } from "@/components/dvs/Checklist";
+import { InspectionPanel } from "@/components/dvs/inspection/InspectionPanel";
 import { Background } from "@/components/dvs/Background";
 import { ErrorBoundary } from "@/components/dvs/ErrorBoundary";
 import { CommandPalette } from "@/components/dvs/CommandPalette";
@@ -264,6 +270,10 @@ function ScreenBody({ screen }: { screen: Screen }) {
       return <LeadsScreen />;
     case "plans":
       return <PlansScreen />;
+    case "proposals":
+      return <ProposalsScreen />;
+    case "marketing":
+      return <MarketingScreen />;
     case "intake":
       return <IntakePanel />;
     case "air":
@@ -272,6 +282,7 @@ function ScreenBody({ screen }: { screen: Screen }) {
       return (
         <>
           <SafetyChecklist />
+          <InspectionPanel />
           <WorkPanel />
           <EvidencePanel />
         </>
@@ -359,7 +370,7 @@ export default function App() {
     return (
       <div className="grid min-h-dvh place-items-center bg-bg text-fg">
         <div className="text-center">
-          <img src="./favicon.svg" alt="" className="boot-spin mx-auto size-16" />
+          <img src="./brand/mark.webp" alt="" className="boot-pulse mx-auto h-20 w-auto" />
           <p className="mt-3 text-sm font-semibold tracking-widest text-muted uppercase">DVS Field Suite</p>
         </div>
       </div>
@@ -372,13 +383,10 @@ export default function App() {
     <div className={cn("min-h-dvh bg-bg text-fg", uiLang === "he" && "font-he")}>
       {/* Desktop rail */}
       <aside className="no-print fixed inset-y-0 start-0 z-30 hidden w-60 flex-col border-e border-line bg-surface lg:flex">
-        <div className="flex items-center gap-3 px-4 py-4">
-          <img src="./favicon.svg" alt="" className="size-9" />
-          <div className="min-w-0">
-            <p className="truncate text-sm leading-tight font-extrabold">{(businessName || "Dryer Vent Services").toUpperCase()}</p>
-            <p className="text-xs text-muted">{t(uiLang, "kicker")}</p>
-          </div>
-        </div>
+        <button type="button" onClick={() => setScreen("home")} className="block px-4 pt-4 pb-3 text-start" title={businessName || "Dryer Vent Services"}>
+          <Logo className="h-[4.5rem] w-auto max-w-full" />
+          <p className="mt-1.5 text-[11px] font-semibold tracking-widest text-muted uppercase">{t(uiLang, "kicker")}</p>
+        </button>
         <button
           type="button"
           onClick={() => setOverlay("palette")}
@@ -431,14 +439,16 @@ export default function App() {
       <div className="lg:ps-60">
         <header className="no-print sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
           <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5">
-            <img src="./favicon.svg" alt="" className="size-9 shrink-0 lg:hidden" />
+            <LogoMark className="h-10 w-auto shrink-0 lg:hidden" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-base leading-tight font-extrabold tracking-tight lg:hidden">
-                {(businessName || "Dryer Vent Services").toUpperCase()}
+              {/* Wide phones and tablets have room for the name; narrow phones let the mark speak. */}
+              <p className="truncate text-[15px] leading-tight font-extrabold tracking-tight text-navy max-[419px]:hidden lg:hidden">
+                {businessName || "Dryer Vent Services"}
               </p>
+              <p className="truncate text-[11px] font-bold tracking-widest text-muted uppercase min-[420px]:hidden">{t(uiLang, "kicker")}</p>
               <p className="truncate text-xs text-muted">
-                <span className="lg:hidden">{t(uiLang, "kicker")} · </span>
-                <span className="font-mono">{jobId}</span>
+                <span className="max-[419px]:hidden lg:hidden">{t(uiLang, "kicker")} · </span>
+                <span className="font-mono max-[419px]:text-sm max-[419px]:font-bold max-[419px]:text-fg">{jobId}</span>
               </p>
             </div>
             <button
@@ -525,6 +535,8 @@ export default function App() {
       <MoreSheet />
       <CommandPalette />
       <DocsCenter />
+      <SyncSheet />
+      <PaymentSheets />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />

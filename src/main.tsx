@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { BookingView } from "./components/dvs/booking/BookingView";
 import { CustomerView } from "./components/dvs/CustomerView";
 import "./styles.css";
 import { toast } from "sonner";
@@ -8,23 +9,25 @@ import { useDvs } from "./lib/dvs/store";
 import { loadDemoBusiness, removeDemoBusiness } from "./lib/dvs/demo";
 import { openDocs } from "./components/dvs/docs/state";
 import { buildShareLink } from "./lib/dvs/sharelink";
+import { buildBookingLink } from "./lib/dvs/booking";
 
 // Console handle for power users and for the README screenshot script:
 // __dvs.store.getState() shows everything the app knows.
-Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness, openDocs, buildShareLink } });
+Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness, openDocs, buildShareLink, buildBookingLink } });
 
 // A digital certificate link (#c=...) opens the read-only customer page
 // instead of the app: no stored data is loaded and no worker is installed.
-const customerLink = location.hash.startsWith("#c=");
+// A booking link (#b=...) opens the public "request a visit" page the same way.
+const customerLink = location.hash.startsWith("#c=") || location.hash.startsWith("#b=");
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{customerLink ? <CustomerView /> : <App />}</StrictMode>,
+  <StrictMode>{location.hash.startsWith("#b=") ? <BookingView /> : customerLink ? <CustomerView /> : <App />}</StrictMode>,
 );
 
-// Pasting a certificate link into a tab that already runs the app.
+// Pasting a certificate or booking link into a tab that already runs the app.
 if (!customerLink) {
   window.addEventListener("hashchange", () => {
-    if (location.hash.startsWith("#c=")) location.reload();
+    if (location.hash.startsWith("#c=") || location.hash.startsWith("#b=")) location.reload();
   });
 }
 

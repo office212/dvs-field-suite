@@ -32,10 +32,12 @@ export type CardInput = {
   pct: number | null;
   band: FlowBand;
   tasks: number;
+  /** Light-on-dark logo artwork; when present it replaces the typed business name. */
+  logo?: HTMLImageElement | null;
 };
 
-const BG_TOP = "#0e1a2e";
-const BG_BOTTOM = "#070b14";
+const BG_TOP = "#1b365d";
+const BG_BOTTOM = "#081120";
 const PANEL = "#131f36";
 const TRACK = "#22314d";
 const WHITE = "#f4f7fb";
@@ -122,11 +124,27 @@ function header(ctx: Ctx, input: CardInput, rtl: boolean) {
   ctx.fillStyle = WHITE;
   ctx.textBaseline = "alphabetic";
   const name = input.business.trim() || "Dryer Vent Services";
+  const subtitle = `${copy(input.lang, "Dryer vent cleaning", "ניקוי צינור מייבש")}  ·  ${input.date}`;
+  if (input.logo && input.logo.naturalWidth > 0) {
+    // Logo on the start side, the date on the end side.
+    const h = 132;
+    const w = Math.min(420, (input.logo.naturalWidth / input.logo.naturalHeight) * h);
+    const lh = (w / input.logo.naturalWidth) * input.logo.naturalHeight;
+    ctx.drawImage(input.logo, rtl ? CARD_W - M - w : M, 34 + (h - lh) / 2, w, lh);
+    ctx.fillStyle = MUTED;
+    ctx.font = f(30, 600);
+    ctx.textAlign = rtl ? "left" : "right";
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.fillText(input.date, rtl ? M : CARD_W - M, 118);
+    ctx.textAlign = "left";
+    ctx.direction = "inherit";
+    return;
+  }
   fitFontSize(ctx, name, CARD_W - M * 2, 68, 40, (s) => f(s, 800));
   startText(ctx, rtl, name, 118);
   ctx.fillStyle = MUTED;
   ctx.font = f(32, 500);
-  startText(ctx, rtl, `${copy(input.lang, "Dryer vent cleaning", "ניקוי צינור מייבש")}  ·  ${input.date}`, 168);
+  startText(ctx, rtl, subtitle, 168);
 }
 
 function footer(ctx: Ctx, input: CardInput) {

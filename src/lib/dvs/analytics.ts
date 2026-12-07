@@ -206,7 +206,7 @@ export type Insights = {
   hours: number[];
 };
 
-const PAY_METHODS: PayMethod[] = ["zelle", "cash", "card", "check", "invoice", "other"];
+const PAY_METHODS: PayMethod[] = ["zelle", "cash", "card", "check", "venmo", "cashapp", "paypal", "invoice", "other"];
 export const FLOW_BANDS: FlowBand[] = ["critical", "poor", "marginal", "good", "excellent"];
 
 export function buildInsights(
@@ -382,6 +382,9 @@ export function buildInsights(
 export function payMethodName(method: PayMethod, lang: UiLang) {
   const names: Record<PayMethod, [string, string]> = {
     zelle: ["Zelle", "Zelle"],
+    venmo: ["Venmo", "Venmo"],
+    cashapp: ["Cash App", "Cash App"],
+    paypal: ["PayPal", "PayPal"],
     cash: ["Cash", "מזומן"],
     card: ["Card", "כרטיס"],
     check: ["Check", "צ׳ק"],

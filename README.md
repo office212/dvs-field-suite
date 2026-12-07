@@ -1,4 +1,8 @@
 <p align="center">
+  <a href="https://www.dryer-ventservices.com/"><img src="public/brand/logo.webp" alt="Dryer Vent Services: Cleaning, Repairs, Installations" width="340"></a>
+</p>
+
+<p align="center">
   <img src="docs/banner.svg" alt="DVS Field Suite" width="100%">
 </p>
 
@@ -11,11 +15,11 @@
 </p>
 
 <p align="center">
-  <img alt="offline first" src="https://img.shields.io/badge/offline-first-0b1320?style=flat-square">
-  <img alt="no backend" src="https://img.shields.io/badge/backend-none-0b1320?style=flat-square">
-  <img alt="React 19" src="https://img.shields.io/badge/React-19-0b1320?style=flat-square&logo=react">
-  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-0b1320?style=flat-square&logo=typescript">
-  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%C2%B7%20%D7%A2%D7%91%D7%A8%D7%99%D7%AA-e85d00?style=flat-square">
+  <img alt="offline first" src="https://img.shields.io/badge/offline-first-1b365d?style=flat-square">
+  <img alt="no backend" src="https://img.shields.io/badge/backend-none-1b365d?style=flat-square">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-1b365d?style=flat-square&logo=react">
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-1b365d?style=flat-square&logo=typescript">
+  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%C2%B7%20%D7%A2%D7%91%D7%A8%D7%99%D7%AA-c2570b?style=flat-square">
 </p>
 
 ---
@@ -50,8 +54,8 @@ care whether there's signal.
 
 **7:40 am, in the van.** The *Today* screen has the four appointments, which one is next and
 how long until it starts, who still owes money, whose annual cleaning comes due this month,
-and the warning that you're down to one foil-tape roll. One tap sends *"on my way, about 20
-minutes"* on WhatsApp.
+and the warning that you're down to one foil-tape roll. Pick *20* on the ETA chips and
+*"on my way, about 20 minutes"* goes out on WhatsApp; the appointment flips to *en route*.
 
 **8:30, first job.** *Start visit* on the appointment opens a job that already has the
 client, the address and the termination type. If they've been a client before, it says so,
@@ -62,6 +66,12 @@ km/h or FPM) and the app normalizes it for a 4-inch duct, rates the flow band, f
 gas dryer running under 80 CFM, and checks the equivalent duct length (5 ft per 90°,
 2.5 ft per 45°) against the maker's limit you set for that dryer. Take extra readings at
 the hood and the app averages them for you.
+
+**8:55, the inspection.** The transition behind the dryer is white vinyl, there are three
+screws through the joints and the run is 22 ft with three elbows. The *Code inspection*
+does the arithmetic (39.5 ft developed length against a 35 ft limit), grades the system a
+**C**, and offers to put the fixes on the quote. The certificate gets a short inspection
+block; the full report is one tap away in Documents.
 
 **9:10, work done.** Tap the hazards you found. Each one suggests the add-on that fixes
 it. *Standard clean* checks off the usual three actions in one tap. Photos go in before
@@ -76,19 +86,31 @@ there when you need them. *Mark paid · Zelle*.
 findings, work, photos, the signature and a QR code for your Google review page. Print it
 to PDF, or send the client a **link** to their own digital certificate (no app, no login,
 no photos, no street address in it). Circle the crushed hose on the photo before you send
-it, and post a branded before/after card to WhatsApp. The review ask goes out tomorrow.
+it, and post a branded before/after card to WhatsApp. If they'd rather pay later,
+*Request payment* sends the balance with Venmo, Cash App, PayPal and card links filled in, or
+shows a QR they can scan right there. The review ask goes out tomorrow.
 
 **12:30, lunch in the van.** A call comes in. *New lead* takes the name and the problem in
 four taps while you're still on the phone, flags that the number belongs to a client from
-two years ago, and sets the follow-up for tomorrow.
+two years ago, and sets the follow-up for tomorrow. The vent is 48 ft through two floors,
+so it needs more than a cleaning: *Write a proposal* turns the lead into a booster-fan
+quote with Good / Better / Best, parts from the van's stock and a deposit, sent on WhatsApp
+before you finish your sandwich.
+
+Meanwhile someone found you on Google and used your **booking link**: picked *dryer vent
+cleaning*, chose Thursday 10–12 from the windows that are actually free, and sent it. Paste
+their message into *Leads* and it becomes a lead and an appointment in one step.
 
 **6:00 pm, back at the office.** *Money* shows what came in, who owes what and for how long, the van's
 gas and tolls, and the month's profit against your goal. *Insights* shows which borough
 pays best and how often you find foil hose (so you know to keep transitions on the shelf).
+It's October, so *Marketing* suggests the heating-season campaign to everyone due for a
+cleaning; the send queue walks you through them one tap each. Before bed, a *day pack*
+goes to the helper's phone with tomorrow's three jobs.
 
 <p align="center">
-  <img src="docs/shots/desktop-home.png" alt="Desktop, dark theme" width="100%">
-  <br><sub>Same app on a laptop: side rail, dark theme, every screen a keystroke away.</sub>
+  <img src="docs/shots/desktop-home.png" alt="Today on a laptop" width="100%">
+  <br><sub>Same app on a laptop: your logo in the side rail, every screen a keystroke away.</sub>
 </p>
 
 ## Everything it does
@@ -115,6 +137,72 @@ pays best and how often you find foil hose (so you know to keep transitions on t
 - WhatsApp, SMS, share sheet, PDF, Housecall Pro note, next-day review ask
 - **Quick messages**: on my way (with ETA), booking confirmation, reminder, payment reminder, annual due, estimate follow-up. Edit them or write your own
 - **Undo / redo** for everything on the visit (`Ctrl Z` / `Ctrl ⇧ Z`)
+</details>
+
+<details>
+<summary><b>Code inspection</b>: the run against the code</summary>
+
+29 checks in ten groups (material and size, joints, transition, length, termination,
+support, booster fan, lint trap, gas, closet air), each with severity, why it matters and
+the fix, in English, Spanish and Hebrew. The developed length is computed from the run
+(5 ft per 90°, 2.5 ft per 45°) against 35 ft or the dryer maker's own limit. Pass / Fail /
+N/A buttons sized for a thumb, a grade from A to F (one hazard caps it at D), *add the fixes
+to the quote*, a WhatsApp summary, and a full printable inspection report with a signature
+line. Based on common code requirements; the local code and the install manual win.
+</details>
+
+<details>
+<summary><b>Proposals</b>: re-routes, booster fans, new vents, whole buildings</summary>
+
+Eight templates (re-route, booster fan, through-wall, through-roof, transition, cap and
+bird guard, multi-unit, custom), each with Good / Better / Best options built from real
+lines: rigid pipe by the 5 ft, elbows, UL-181 tape, damper caps, listed booster fans,
+labor at your rate. Parts come from the van's stock. Tax, deposit, validity, P-2026-###
+numbering, send on WhatsApp/SMS in three languages, *client said yes* with the chosen
+option, print to PDF, and *start the job* from the accepted option. Open value, win rate
+and what expires this week sit on top.
+</details>
+
+<details>
+<summary><b>Booking link</b>: people book themselves</summary>
+
+A link (and QR) that opens a branded page in English, Spanish or Hebrew: pick the service,
+pick a 2-hour arrival window from the slots your schedule actually has free, leave name,
+phone, address and gas/electric, and send it to you on WhatsApp or SMS. No server: the
+offer lives in the link, the request comes back as a message with a short code at the end.
+Paste it into the app and it becomes a lead, an appointment, or both, with a duplicate
+check against your clients.
+</details>
+
+<details>
+<summary><b>Getting paid</b>: Venmo, Cash App, PayPal, card link, Zelle</summary>
+
+Fill in the handles you use once in Setup. *Request payment* on any visit or unpaid job
+builds the message with the amount already in each link (25 / 50 / 100% for deposits), shows
+a big QR for the client to scan at the door, and records the payment when it lands. Partial
+payments count toward the balance. Invoices print the same options with a QR.
+</details>
+
+<details>
+<summary><b>Marketing</b>: bring past clients back</summary>
+
+Audiences built from your own history: due for cleaning, lapsed 18+ months, plan members,
+not on a plan, landlords, restricted airflow last time, never asked for a review, leads
+that went cold, or a tag. Eight seasonal presets (heating-season fire safety, spring
+cleaning, plan offer, review ask, win-back, referral...) in three languages, a live preview
+with SMS segment count, then a send queue: big card, one tap opens WhatsApp / SMS / email
+with the text in, *sent, next*. Jobs booked within 90 days are credited to the campaign.
+Opt-outs are respected everywhere. Plus a referral card with a QR.
+</details>
+
+<details>
+<summary><b>Crew sync</b>: the boss's phone and the helper's</summary>
+
+No server, so sync travels as a file. A *day pack* carries tomorrow's appointments, client
+notes, each client's last visit, prices, templates and the safety list to the helper. A
+*return pack* brings back the saved jobs (photos optional), appointment statuses, expenses,
+new leads and parts used. Opening a pack shows exactly what will change, group by group,
+with a choice on conflicts; applying it twice never duplicates anything.
 </details>
 
 <details>
@@ -244,6 +332,7 @@ placeholders and live preview; storage usage, backups, reset.
 - Works offline after the first visit; updates wait until you tap *Update*, so a job in progress is never reloaded under you
 - IndexedDB storage with a quota warning, persistent-storage request and one-file JSON **backup / restore** (merges, never overwrites)
 - CSV export of jobs, expenses and P&L; .ics for calendars; .vcf for contacts
+- **Your logo** on the app, every certificate and document, the customer pages and share cards (upload a different one in Setup)
 - **Safety checklist** on every visit (gas off, breaker, ladder 4:1, nest check, leak test…), editable in Setup
 - **Job history**: clock, stage, payment, signature, photos and saves are logged on the job automatically
 - **Achievements**: eleven tiered badges (Marathon day, Nest buster, Airflow hero, Foil hunter…) earned from real job history
@@ -267,7 +356,7 @@ The app is built for a thumb, but put it on a laptop and it's quick from the key
 | <kbd>Ctrl</kbd> <kbd>S</kbd> | Save the visit |
 | <kbd>Ctrl</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>⇧</kbd> <kbd>Z</kbd> | Undo · redo |
 | <kbd>1</kbd> – <kbd>5</kbd> · <kbd>[</kbd> <kbd>]</kbd> | Visit steps |
-| <kbd>g</kbd> then <kbd>h</kbd> <kbd>v</kbd> <kbd>s</kbd> <kbd>l</kbd> <kbd>c</kbd> <kbd>p</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>k</kbd> | Today, Visit, Schedule, Leads, Clients, Plans, Money, Insights, Toolbox, Stock |
+| <kbd>g</kbd> then <kbd>h</kbd> <kbd>v</kbd> <kbd>s</kbd> <kbd>l</kbd> <kbd>c</kbd> <kbd>o</kbd> <kbd>p</kbd> <kbd>r</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>k</kbd> | Today, Visit, Schedule, Leads, Clients, Proposals, Plans, Marketing, Money, Insights, Toolbox, Stock |
 | <kbd>n</kbd> | New visit |
 | <kbd>c</kbd> | Job clock |
 | <kbd>⇧</kbd> <kbd>D</kbd> | Dark / light |
@@ -282,6 +371,25 @@ The app is built for a thumb, but put it on a laptop and it's quick from the key
   <tr>
     <td width="50%"><img src="docs/shots/desktop-leads.png" alt="Leads pipeline"></td>
     <td width="50%"><img src="docs/shots/desktop-invoice.png" alt="Invoice in the documents center"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/shots/desktop-proposals.png" alt="Proposals"></td>
+    <td width="50%"><img src="docs/shots/desktop-schedule.png" alt="Schedule on desktop"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/shots/phone-booking.png" alt="Booking page"></td>
+    <td width="25%"><img src="docs/shots/phone-marketing.png" alt="Marketing"></td>
+    <td width="25%"><img src="docs/shots/phone-payment.png" alt="Request payment"></td>
+    <td width="25%"><img src="docs/shots/phone-leads.png" alt="Leads"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The booking page your clients open</sub></td>
+    <td align="center"><sub>Marketing</sub></td>
+    <td align="center"><sub>Request payment</sub></td>
+    <td align="center"><sub>Leads</sub></td>
   </tr>
 </table>
 
@@ -320,7 +428,7 @@ database.
 
 ```mermaid
 flowchart LR
-  UI["Screens<br/><sub>React 19 · Tailwind 4</sub>"] -->|actions| Store["Zustand store<br/><sub>persist v4 + migrations</sub>"]
+  UI["Screens<br/><sub>React 19 · Tailwind 4</sub>"] -->|actions| Store["Zustand store<br/><sub>persist v6 + migrations</sub>"]
   Store -->|debounced 600 ms| IDB[("IndexedDB")]
   Store --> Lib["Pure domain lib<br/><sub>calc · report · analytics · ledger · crm</sub>"]
   Lib --> UI
@@ -337,7 +445,14 @@ flowchart LR
 | Leads, plans, achievements, automatic job history | `src/lib/dvs/leads.ts`, `plans.ts`, `achievements.ts`, `joblog.ts` |
 | Digital certificate link (compressed payload in the URL) | `src/lib/dvs/sharelink.ts`, `src/components/dvs/CustomerView.tsx` |
 | Photo editor and share cards (canvas) | `src/components/dvs/studio/*`, `src/lib/dvs/canvas.ts` |
-| Invoice, estimate, receipt, statement, plan agreement | `src/components/dvs/docs/*` |
+| Invoice, estimate, receipt, statement, plan agreement, inspection report | `src/components/dvs/docs/*` |
+| Code inspection checklist and length check | `src/lib/dvs/inspection.ts`, `src/components/dvs/inspection/*` |
+| Proposals (templates, options, pricing) | `src/lib/dvs/proposals.ts`, `src/components/dvs/proposals/*` |
+| Booking link and request parser | `src/lib/dvs/booking.ts`, `src/components/dvs/booking/*` |
+| Payment links, QR and requests | `src/lib/dvs/payments.ts`, `src/components/dvs/payments/*` |
+| Marketing audiences, presets, attribution | `src/lib/dvs/campaigns.ts`, `src/components/dvs/marketing/*` |
+| Crew sync packs (gzip, validation, merge) | `src/lib/dvs/sync.ts`, `src/components/dvs/sync/*` |
+| Brand (logo, palette) | `src/lib/dvs/brand.ts`, `public/brand/*` |
 | CSV / ICS exports | `src/lib/dvs/exporters.ts`, `ics.ts` |
 | Command palette registry and fuzzy search | `src/lib/dvs/commands.ts` |
 | Photo pipeline (HEIC → JPEG, EXIF orientation, compression) | `src/lib/dvs/photos.ts` |
@@ -349,7 +464,7 @@ flowchart LR
 A few decisions worth knowing:
 
 - **Nothing leaves the device** unless you send it. Messages open WhatsApp/SMS with the text filled in; you press send.
-- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer; v5 added leads, plans, the safety checklist and job history. Each step migrates the previous shape.
+- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer; v5 added leads, plans, the safety checklist and job history; v6 added the brand, proposals, campaigns, inspections and payment handles. Each step migrates the previous shape.
 - **Saving is explicit.** The visit on screen autosaves as you work, but it goes into the job history (and takes parts off the shelf) only when you hit *Save*.
 - **Copy lives next to the markup.** Newer screens use a tiny `tx(lang, "English", "עברית")` helper; the customer-facing dictionary (with Spanish) stays in `i18n.ts`.
 - **Anything can add a palette command.** A screen calls `registerCommands()` at load and the palette picks it up.
@@ -383,9 +498,12 @@ overwrites anything.
 
 - [x] Printable statements for landlords with several units
 - [x] Photo annotations (circle the crushed spot, the nest, the gap)
-- [ ] Optional sync between two phones (a helper and the boss) over a shared folder
-- [ ] Booster-fan and full re-route quotes with a parts list
-- [ ] Spanish interface (customer documents already speak it)
+- [x] Sync between two phones (a helper and the boss)
+- [x] Booster-fan and full re-route quotes with a parts list
+- [x] Online booking, payment requests, marketing campaigns
+- [x] Code inspection with a printable report
+- [ ] Spanish interface (customer documents and pages already speak it)
+- [ ] Route map for the day with drive times
 
 ---
 

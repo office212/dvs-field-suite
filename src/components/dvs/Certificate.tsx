@@ -1,3 +1,4 @@
+import { PaperLogo } from "./Logo";
 import { ACTIONS, COMPANY, DRYERS, HAZARDS, TERMINATIONS, byId } from "@/lib/dvs/content";
 import {
   addYearsISO,
@@ -13,6 +14,9 @@ import { t } from "@/lib/dvs/i18n";
 import { jobMetrics } from "@/lib/dvs/report";
 import type { Job, ReportLang, Settings } from "@/lib/dvs/types";
 import { QrCode } from "./extras";
+import { readInspection, scoreInspection, SEVERITY_LABEL, VERDICT_LABEL } from "@/lib/dvs/inspection";
+import { lengthLine } from "./docs/documents";
+import { d } from "./docs/strings";
 
 const LOCALES: Record<ReportLang, string> = { en: "en-US", es: "es-US", he: "he-IL" };
 
@@ -46,11 +50,10 @@ export function Certificate({
     >
       <header className="flex items-start justify-between gap-4 border-b-4 border-accent px-4 py-4">
         <div className="min-w-0">
-          <p className="text-xs font-bold tracking-widest text-accent uppercase">{COMPANY.region}</p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-paper-ink">
-            {(settings.businessName || COMPANY.name).toUpperCase()}
-          </h2>
-          <p className="mt-1 text-sm text-paper-muted">{t(lang, "certified")}</p>
+          <PaperLogo className="h-20 w-auto max-w-[15rem] sm:h-24" />
+          <h2 className="sr-only">{settings.businessName || COMPANY.name}</h2>
+          <p className="mt-2 text-xs font-bold tracking-widest text-accent uppercase">{COMPANY.region}</p>
+          <p className="mt-0.5 text-sm text-paper-muted">{t(lang, "certified")}</p>
           <p className="mt-2 text-sm text-paper-ink">
             {settings.techName} · {settings.phone}
           </p>
@@ -113,6 +116,8 @@ export function Certificate({
         <List title={t(lang, "findings")} items={hazards.map((item) => item.name[lang])} empty={t(lang, "routine")} />
         <List title={t(lang, "remediation")} items={actions.map((item) => item.name[lang])} empty={t(lang, "noneYet")} />
       </div>
+
+      <InspectionBlock job={job} lang={lang} />
 
       {job.notes.trim() ? (
         <p className="mx-4 mb-4 rounded-lg bg-paper-soft px-3 py-3 text-sm">
@@ -206,10 +211,10 @@ export function Certificate({
           <p className="mt-2 text-paper-muted">{t(lang, "thanks")}</p>
           {settings.reviewLink.trim() ? (
             <div className="mt-2 flex items-center justify-end gap-3">
-              <p className="text-xs break-all text-paper-muted">
+              <p className="min-w-0 text-xs text-paper-muted">
                 {t(lang, "reviewAsk")}
                 <br />
-                <span className="font-semibold text-paper-ink">{settings.reviewLink.trim()}</span>
+                <span className="font-semibold break-all text-paper-ink" dir="ltr">{settings.reviewLink.trim()}</span>
               </p>
               <QrCode text={settings.reviewLink.trim()} size={76} className="shrink-0 rounded-md border border-paper-line" />
             </div>
@@ -286,5 +291,51 @@ function Photo({ src, label }: { src: string | null; label: string }) {
       <figcaption className="px-2 py-1 text-xs font-bold tracking-wide uppercase">{label}</figcaption>
       {src ? <img src={src} alt="" className="h-36 w-full object-cover" /> : <div className="h-36 bg-paper-soft" />}
     </figure>
+  );
+}
+
+/** Compact code-inspection summary: grade, length check and what failed. Only when the job has one. */
+function InspectionBlock({ job, lang }: { job: Job; lang: ReportLang }) {
+  const insp = readInspection(job.inspection);
+  if (!insp) return null;
+  const score = scoreInspection(insp);
+  if (score.answered === 0) return null;
+  const ink = score.verdict === "unsafe" ? "text-paper-danger-ink" : score.verdict === "pass" ? "text-paper-ok-ink" : "";
+  return (
+    <section className="mx-4 mb-4 rounded-lg border border-paper-line px-3 py-3 text-sm">
+      <div className="flex items-start gap-3">
+        <p className={`shrink-0 font-mono text-3xl leading-none font-black ${ink}`}>{score.grade}</p>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xs font-bold tracking-widest uppercase">{d(lang, "inspectionShort")}</h3>
+          <p className={`font-semibold ${ink}`}>
+            {VERDICT_LABEL[score.verdict][lang]} · {score.score}/100
+          </p>
+          <p className="text-xs">
+            <span className="font-semibold">{d(lang, "lengthCheck")}: </span>
+            <bdi>{lengthLine(score, lang)}</bdi>
+          </p>
+        </div>
+      </div>
+      {score.failures.length ? (
+        <ul className="mt-2 list-disc space-y-0.5 ps-4 text-xs">
+          {score.failures.map(({ item, note }) => (
+            <li key={item.id}>
+              <span className={item.severity === "hazard" ? "font-bold text-paper-danger-ink" : "font-semibold"}>
+                {SEVERITY_LABEL[item.severity][lang]}:
+              </span>{" "}
+              {item.text[lang]}
+              {note ? (
+                <span className="text-paper-muted">
+                  {" "}
+                  (<bdi>{note}</bdi>)
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-xs text-paper-ok-ink">{d(lang, "noFailures")}</p>
+      )}
+    </section>
   );
 }

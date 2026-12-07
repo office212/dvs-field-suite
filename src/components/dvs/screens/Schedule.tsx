@@ -12,6 +12,7 @@ import {
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
 import type { UiLang } from "@/lib/dvs/types";
+import { BookingButtons, BookingSheets } from "../booking/BookingSheets";
 import { ApptEditor } from "../schedule/Editor";
 import { ApptSheet } from "../schedule/ApptSheet";
 import { upcomingAppointments } from "../schedule/commands";
@@ -135,10 +136,13 @@ export function ScheduleScreen() {
         title={L("Schedule", "יומן")}
         sub={rangeTitle(lang, view, cursor)}
         action={
-          <Btn tone="accent" onClick={() => edit(draftOn(cursor < today ? today : cursor), true)}>
-            <Plus className="size-4" />
-            {L("New", "חדש")}
-          </Btn>
+          <div className="flex gap-2">
+            <BookingButtons paste={false} />
+            <Btn tone="accent" onClick={() => edit(draftOn(cursor < today ? today : cursor), true)}>
+              <Plus className="size-4" />
+              {L("New", "חדש")}
+            </Btn>
+          </div>
         }
       />
 
@@ -210,6 +214,7 @@ export function ScheduleScreen() {
       <ApptSheet />
       <RouteSheet date={cursor} />
       <RemindersSheet />
+      <BookingSheets />
     </div>
   );
 }

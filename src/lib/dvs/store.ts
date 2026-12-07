@@ -5,6 +5,8 @@ import { clampReading, fromCfm, sequentialJobId, todayISO, toCfm, uid, unitStep 
 import { idbStorage } from "./idb";
 import type {
   Lead,
+  Proposal,
+  Campaign,
   ServicePlan,
   Appointment,
   ClientNote,
@@ -36,7 +38,15 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultTax: 0,
   uiLang: "en",
   theme: "light",
-  accent: "orange",
+  accent: "brand",
+  logo: null,
+  payZelle: "",
+  payVenmo: "",
+  payCashApp: "",
+  payPaypal: "",
+  payLink: "",
+  payCheckTo: "",
+  cardFeePct: 0,
   fontScale: "md",
   haptics: true,
   monthlyGoal: 8000,
@@ -146,6 +156,7 @@ const JOB_DEFAULTS: Omit<Job, "id" | "createdAt"> = {
   checklist: [],
   log: [],
   leadId: null,
+  inspection: null,
 };
 
 /**
@@ -202,10 +213,12 @@ type VentPhotoKey = "photoBefore" | "photoAfter";
 type MeterPhotoKey = "meterBefore" | "meterAfter";
 
 /** Collections that share the generic upsert/remove helpers. */
-export type CollectionKey = "appointments" | "expenses" | "stock" | "templates" | "plans" | "leads";
+export type CollectionKey = "appointments" | "expenses" | "stock" | "templates" | "plans" | "leads" | "proposals" | "campaigns";
 type CollectionItem = {
   plans: ServicePlan;
   leads: Lead;
+  proposals: Proposal;
+  campaigns: Campaign;
   appointments: Appointment;
   expenses: Expense;
   stock: StockItem;
@@ -232,6 +245,8 @@ type DvsState = {
   pinnedTools: string[];
   plans: ServicePlan[];
   leads: Lead[];
+  proposals: Proposal[];
+  campaigns: Campaign[];
   /** Undo history for the job on screen. Not persisted. */
   past: Job[];
   future: Job[];
@@ -288,6 +303,8 @@ type DvsState = {
   toggleChecklist: (id: string) => void;
   logEvent: (text: string) => void;
   jobFromLead: (leadId: string) => void;
+  /** Open a new visit from an accepted proposal: client, priced lines, tax and deposit. */
+  jobFromProposal: (proposalId: string) => void;
   undo: () => void;
   redo: () => void;
 };
@@ -313,6 +330,8 @@ type PersistedState = {
   pinnedTools: string[];
   plans: ServicePlan[];
   leads: Lead[];
+  proposals: Proposal[];
+  campaigns: Campaign[];
   screen: Screen;
 };
 
@@ -355,6 +374,8 @@ export const useDvs = create<DvsState>()(
       pinnedTools: ["ded", "convert", "energy"],
       plans: [],
       leads: [],
+      proposals: [],
+      campaigns: [],
       past: [],
       future: [],
       setHydrated: (hydrated) => set({ hydrated }),
@@ -764,6 +785,56 @@ export const useDvs = create<DvsState>()(
           future: [],
         });
       },
+      jobFromProposal: (proposalId) => {
+        const state = get();
+        const proposal = state.proposals.find((item) => item.id === proposalId);
+        if (!proposal) return;
+        const option = proposal.options.find((item) => item.id === proposal.chosenOptionId) ?? proposal.options[0];
+        if (!option) return;
+        const counter = state.counter + 1;
+        const customItems = option.lines
+          .filter((line) => line.text.trim() || line.unitPrice)
+          .map((line) => ({
+            id: uid("pl"),
+            name: Number(line.qty) === 1 ? line.text.trim() : `${line.text.trim()} × ${Number(line.qty) || 0}`,
+            price: Math.round((Number(line.qty) || 0) * (Number(line.unitPrice) || 0) * 100) / 100,
+          }));
+        const subtotal = customItems.reduce((sum, item) => sum + item.price, 0);
+        const taxRate = Math.max(0, Number(proposal.taxPct) || 0);
+        const total = Math.round(subtotal * (1 + taxRate / 100) * 100) / 100;
+        const deposit = Math.round(total * (Math.min(100, Math.max(0, Number(proposal.depositPct) || 0)) / 100) * 100) / 100;
+        const notes = [`Proposal ${proposal.number}: ${proposal.title} (${option.name})`, option.summary.trim(), proposal.note.trim()]
+          .filter(Boolean)
+          .join("\n");
+        const job: Job = {
+          ...freshJob(sequentialJobId(counter)),
+          clientName: proposal.clientName,
+          clientPhone: proposal.clientPhone,
+          clientAddress: proposal.clientAddress,
+          catalogOn: [],
+          customItems,
+          autoPrice: false,
+          taxRate,
+          deposit,
+          notes,
+          leadId: proposal.leadId,
+          stage: "scheduled",
+          tags: ["proposal"],
+        };
+        set({
+          counter,
+          job,
+          proposals: state.proposals.map((item) => (item.id === proposalId ? { ...item, jobId: job.id, chosenOptionId: option.id } : item)),
+          leads: proposal.leadId
+            ? state.leads.map((item) => (item.id === proposal.leadId ? { ...item, jobId: job.id, status: "won" } : item))
+            : state.leads,
+          screen: "intake",
+          overlay: null,
+          confirm: null,
+          past: [],
+          future: [],
+        });
+      },
       undo: () => {
         const { past, job, future } = get();
         const previous = past[past.length - 1];
@@ -785,10 +856,11 @@ export const useDvs = create<DvsState>()(
       name: "dvs-field-command-v1",
       skipHydration: true,
       // v3: vent photos became arrays.
+      // v6: real brand (logo, navy/orange palette becomes the default accent).
       // v5: maintenance plans, leads, safety checklist, job log.
       // v4: business layer (schedule, expenses, stock, templates, client notes)
       //     plus new job fields; migrate fills every gap with defaults.
-      version: 5,
+      version: 6,
       partialize: (state): PersistedState => ({
         job: state.job,
         archive: state.archive,
@@ -803,6 +875,8 @@ export const useDvs = create<DvsState>()(
         pinnedTools: state.pinnedTools,
         plans: state.plans,
         leads: state.leads,
+        proposals: state.proposals,
+        campaigns: state.campaigns,
         screen: state.screen,
       }),
       migrate: (persisted) => {
@@ -814,7 +888,12 @@ export const useDvs = create<DvsState>()(
         return {
           job: state.job ? withDefaults(state.job) : freshJob(sequentialJobId(1)),
           archive,
-          settings: { ...DEFAULT_SETTINGS, ...(state.settings ?? {}) },
+          settings: (() => {
+            const merged = { ...DEFAULT_SETTINGS, ...(state.settings ?? {}) };
+            // The old default orange becomes the real brand palette.
+            if (merged.accent === "orange") merged.accent = "brand";
+            return merged;
+          })(),
           reportLang: state.reportLang ?? "en",
           counter: typeof state.counter === "number" && state.counter > 0 ? state.counter : archive.length + 1,
           appointments: state.appointments ?? [],
@@ -825,6 +904,8 @@ export const useDvs = create<DvsState>()(
           pinnedTools: state.pinnedTools ?? ["ded", "convert", "energy"],
           plans: state.plans ?? [],
           leads: state.leads ?? [],
+          proposals: state.proposals ?? [],
+          campaigns: state.campaigns ?? [],
           screen: state.screen ?? "home",
         };
       },
@@ -879,7 +960,7 @@ export function exportBackup(): string {
   return JSON.stringify(
     {
       app: "dvs-field-suite",
-      version: 5,
+      version: 6,
       exportedAt: new Date().toISOString(),
       settings: state.settings,
       counter: state.counter,
@@ -891,6 +972,8 @@ export function exportBackup(): string {
       clientNotes: state.clientNotes,
       plans: state.plans,
       leads: state.leads,
+      proposals: state.proposals,
+      campaigns: state.campaigns,
     },
     null,
     2,
@@ -917,6 +1000,8 @@ export function importBackup(json: string): number {
     clientNotes?: ClientNote[];
     plans?: ServicePlan[];
     leads?: Lead[];
+    proposals?: Proposal[];
+    campaigns?: Campaign[];
   };
   if (!data || !Array.isArray(data.archive)) throw new Error("invalid backup");
   const state = useDvs.getState();
@@ -940,6 +1025,8 @@ export function importBackup(json: string): number {
     templates: mergeById(state.templates, data.templates),
     plans: mergeById(state.plans, data.plans),
     leads: mergeById(state.leads, data.leads),
+    proposals: mergeById(state.proposals, data.proposals),
+    campaigns: mergeById(state.campaigns, data.campaigns),
     clientNotes: [...notes.filter((item) => item && !noteKeys.has(item.key)), ...state.clientNotes],
   });
   return incoming.length;
