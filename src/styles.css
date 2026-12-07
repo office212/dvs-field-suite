@@ -351,3 +351,45 @@ input[type="checkbox"] {
     display: table-header-group;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Phone polish                                                        */
+/* ------------------------------------------------------------------ */
+
+/* No rubber-band bounce or pull-to-refresh reloading the app mid-job. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* A sheet or overlay is open: the page underneath stays put. */
+html.scroll-locked body {
+  overflow: hidden;
+}
+
+/* Buttons behave like buttons: no double-tap zoom delay, no text selection
+   or iOS callout on a long press. */
+button,
+a,
+[role="button"],
+[role="tab"],
+[role="switch"],
+[role="radio"] {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* iOS Safari zooms the page into any field under 16px. Keep every text field
+   at 16px or more on touch screens (larger styles keep their size). */
+@media (pointer: coarse) {
+  :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"], [type="color"], .text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl) {
+    font-size: max(16px, 1rem);
+  }
+
+  /* While typing, the bottom bar would ride up on the keyboard: hide it. */
+  :root[data-typing] .bottom-nav {
+    display: none;
+  }
+}

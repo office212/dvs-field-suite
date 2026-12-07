@@ -25,6 +25,12 @@ let goingBack = false;
 let started = false;
 let exitArmedAt = 0;
 
+/** Freeze the page behind any open sheet or overlay. */
+function syncScrollLock() {
+  const locked = layers.length > 0 || Boolean(useDvs.getState().overlay);
+  document.documentElement.classList.toggle("scroll-locked", locked);
+}
+
 function canGoBack() {
   const s = useDvs.getState();
   return Boolean(s.confirm || s.overlay || layers.length || screens.length || s.screen !== "home");
@@ -50,6 +56,7 @@ function handleBack(): boolean {
   if (top) {
     layers.pop();
     top.close();
+    syncScrollLock();
     return true;
   }
   if (s.overlay) {
@@ -79,7 +86,19 @@ export function startBackStack() {
       if (screens[screens.length - 1] !== prev.screen) screens.push(prev.screen);
       if (screens.length > 40) screens.splice(0, screens.length - 40);
     }
+    if (state.overlay !== prev.overlay) syncScrollLock();
     if (state.screen !== prev.screen || state.overlay !== prev.overlay || state.confirm !== prev.confirm) ensureGuard();
+  });
+  // Typing: lets CSS hide the bottom bar so it doesn't sit on top of the keyboard.
+  const typing = (target: EventTarget | null) =>
+    target instanceof HTMLElement && (target.matches("textarea, select, [contenteditable=true]") || (target instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "file", "color"].includes(target.type)));
+  document.addEventListener("focusin", (event) => {
+    if (typing(event.target)) document.documentElement.dataset.typing = "";
+  });
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      if (!typing(document.activeElement)) delete document.documentElement.dataset.typing;
+    }, 50);
   });
   window.addEventListener("popstate", () => {
     guarded = false;
@@ -118,9 +137,11 @@ export function useBackLayer(open: boolean, onClose: () => void) {
     const layer: Layer = { id: nextId++, close: () => close.current() };
     layers.push(layer);
     ensureGuard();
+    syncScrollLock();
     return () => {
       const at = layers.findIndex((item) => item.id === layer.id);
       if (at >= 0) layers.splice(at, 1);
+      syncScrollLock();
     };
   }, [open]);
 }
