@@ -68,6 +68,7 @@ import { Certificate } from "./Certificate";
 import { SignaturePad } from "./SignaturePad";
 import { DownloadAllButton, EditPhotoButton, LightboxEditButton, PhotoEditor, type EditTarget } from "./studio/PhotoEditor";
 import { ShareCardButton } from "./studio/ShareCard";
+import { ReelButton } from "./studio/reel/ReelSheet";
 import { Chip, controlClass, Field, Section, Segment, SelectField, Stepper, useNumberDraft, WhatsAppIcon } from "./ui";
 
 function useLang() {
@@ -1362,7 +1363,10 @@ export function DispatchPanel() {
           <Save className="size-4" />
           {t(lang, "saveJob")}
         </button>
-        <ShareCardButton block className="mt-2" />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <ShareCardButton block />
+          <ReelButton block />
+        </div>
       </Section>
 
       <Section title={t(lang, "preview")}>
