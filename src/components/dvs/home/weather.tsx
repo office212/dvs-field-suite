@@ -1,4 +1,4 @@
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Sun, Wind } from "lucide-react";
+import { AlertTriangle, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useDvs } from "@/lib/dvs/store";
@@ -80,8 +80,20 @@ async function fetchForecast(): Promise<Forecast | null> {
 
 export function useWeather(enabled: boolean) {
   const [forecast, setForecast] = useState<Forecast | null>(() => (enabled ? readCache() : null));
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  // Coming back online refreshes a stale forecast without a reload.
   useEffect(() => {
-    if (!enabled) return;
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+  useEffect(() => {
+    if (!enabled || !online) return;
     const cached = readCache();
     if (cached && Date.now() - cached.at < FRESH_MS) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
@@ -95,7 +107,7 @@ export function useWeather(enabled: boolean) {
     return () => {
       alive = false;
     };
-  }, [enabled]);
+  }, [enabled, online]);
   const stale = forecast ? Date.now() - forecast.at > 3 * 60 * 60_000 : false;
   return { forecast, stale };
 }
@@ -158,7 +170,7 @@ export function WeatherChip() {
         <div className="space-y-3 pb-2">
           {warn ? (
             <p className="flex items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
-              <Wind className="size-4 shrink-0" />
+              <AlertTriangle className="size-4 shrink-0" />
               {warn}
             </p>
           ) : null}

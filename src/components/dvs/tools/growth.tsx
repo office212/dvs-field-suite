@@ -214,6 +214,10 @@ export function TimeCostTool() {
           "הערכה לפי זמני שטח מקובלים. כדאי לכייל אחרי כמה עבודות: אם אתם תמיד מהירים יותר, תעדכנו את ההנחות, לא את המחיר.",
         )}
       </Explain>
+      <CopyBtn
+        text={L("Estimated time on site: about {t}. Estimated price: {p}.", "זמן משוער בשטח: כ-{t}. מחיר משוער: {p}.", { t: hm(r.onSite), p: money(r.price) })}
+        label={L("Copy estimate for the client", "העתק הערכה ללקוח")}
+      />
     </div>
   );
 }

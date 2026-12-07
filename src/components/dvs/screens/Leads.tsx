@@ -1,4 +1,5 @@
-import { BellRing, Download, Inbox, PhoneIncoming, Search } from "lucide-react";
+import { Archive, BellRing, Download, Flame, Inbox, PhoneIncoming, Search, Timer } from "lucide-react";
+import { toast } from "sonner";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { latestJobs } from "@/lib/dvs/book";
@@ -6,8 +7,15 @@ import { money, moneyShort, todayISO } from "@/lib/dvs/calc";
 import { registerCommands, type Command } from "@/lib/dvs/commands";
 import { download } from "@/lib/dvs/exporters";
 import {
+  LEAD_SOURCES,
   LEAD_STAGES,
   compareLeads,
+  funnel,
+  leadScore,
+  lostReasons,
+  moveLead,
+  speedToLead,
+  staleLeads,
   dueFollowUps,
   knownClientFor,
   leadStats,
@@ -24,6 +32,7 @@ import { BarList } from "../charts";
 import { ConfirmSheet } from "../leads/ConfirmSheet";
 import { LeadCard } from "../leads/LeadCard";
 import { LeadSheet } from "../leads/LeadSheet";
+import { ReplySheet } from "../leads/Replies";
 import { useLeadActions } from "../leads/actions";
 import { sourceLabel, stageLabel, stageTone } from "../leads/labels";
 import { useLeadsUi } from "../leads/state";
@@ -93,6 +102,8 @@ export function LeadsScreen() {
   const askStart = useLeadsUi((s) => s.askStart);
   const { startNow } = useLeadActions();
   const [query, setQuery] = useState("");
+  const [source, setSource] = useState<Lead["source"] | "">("");
+  const [order, setOrder] = useState<"pipeline" | "hot">("pipeline");
 
   const today = todayISO();
   const jobs = useMemo(() => latestJobs(archive), [archive]);
@@ -101,12 +112,18 @@ export function LeadsScreen() {
   const due = useMemo(() => dueFollowUps(leads, today), [leads, today]);
 
   const columns = useMemo(() => {
-    const visible = leads.filter((lead) => matchesLead(lead, query));
+    const visible = leads.filter((lead) => matchesLead(lead, query) && (!source || lead.source === source));
     const byStage = new Map<LeadStatus, Lead[]>(LEAD_STAGES.map((s) => [s, []]));
     for (const lead of visible) byStage.get(lead.status)?.push(lead);
-    for (const list of byStage.values()) list.sort(compareLeads);
+    const scoreOf = (lead: Lead) => leadScore(lead, Boolean(knownClientFor(lead.phone, index)), today);
+    for (const list of byStage.values()) list.sort(order === "hot" ? (a, b) => scoreOf(b) - scoreOf(a) || compareLeads(a, b) : compareLeads);
     return byStage;
-  }, [leads, query]);
+  }, [leads, query, source, order, index, today]);
+  const flow = useMemo(() => funnel(leads), [leads]);
+  const reasons = useMemo(() => lostReasons(leads), [leads]);
+  const speed = useMemo(() => speedToLead(leads), [leads]);
+  const stale = useMemo(() => staleLeads(leads, 30, today), [leads, today]);
+  const usedSources = LEAD_SOURCES.filter((id) => leads.some((lead) => lead.source === id));
 
   useEffect(() => {
     if (!focus) return;
@@ -147,6 +164,7 @@ export function LeadsScreen() {
   const sheets = (
     <>
       <LeadSheet />
+      <ReplySheet />
       <BookingSheets />
       <ConfirmSheet
         open={starting !== null}
@@ -216,6 +234,28 @@ export function LeadsScreen() {
         )}
       </div>
 
+      {stale.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm text-muted">
+          <Archive className="size-4 text-faint" />
+          <span className="flex-1">
+            {L("Open leads over a month old with no follow-up: {n}", "לידים פתוחים בני יותר מחודש בלי מעקב: {n}", { n: stale.length })}
+          </span>
+          <Btn
+            size="sm"
+            tone="ghost"
+            onClick={() => {
+              const before = stale.map((lead) => ({ ...lead }));
+              for (const lead of stale) useDvs.getState().upsert("leads", moveLead(lead, "lost", "Went cold"));
+              toast(L("{n} leads closed as lost", "{n} לידים נסגרו כאבודים", { n: before.length }), {
+                action: { label: L("Undo", "בטל"), onClick: () => before.forEach((lead) => useDvs.getState().upsert("leads", lead)) },
+              });
+            }}
+          >
+            {L("Close as lost", "סגור כאבודים")}
+          </Btn>
+        </div>
+      ) : null}
+
       <label className="relative block">
         <span className="sr-only">{L("Search leads", "חיפוש לידים")}</span>
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
@@ -227,6 +267,38 @@ export function LeadsScreen() {
           placeholder={L("Name, phone, address or need", "שם, טלפון, כתובת או צורך")}
         />
       </label>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {usedSources.length > 1
+          ? usedSources.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={source === id}
+                onClick={() => setSource(source === id ? "" : id)}
+                className={cn(
+                  "inline-flex min-h-9 shrink-0 items-center rounded-full border px-3 text-xs font-semibold",
+                  source === id ? "border-navy bg-navy text-surface" : "border-line bg-surface text-muted hover:text-fg",
+                )}
+              >
+                {sourceLabel(lang, id)}
+              </button>
+            ))
+          : null}
+        <span className="flex-1" />
+        <button
+          type="button"
+          aria-pressed={order === "hot"}
+          onClick={() => setOrder(order === "hot" ? "pipeline" : "hot")}
+          className={cn(
+            "inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-semibold",
+            order === "hot" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted",
+          )}
+        >
+          <Flame className="size-3.5" />
+          {L("Hottest first", "החמים קודם")}
+        </button>
+      </div>
 
       <div id="leads-pipeline" className="scroll-mt-24">
         {/* Phones: one stage at a time. */}
@@ -282,9 +354,53 @@ export function LeadsScreen() {
         <StatCard
           label={L("Time to close", "זמן לסגירה")}
           value={stats.avgDaysToClose === null ? "–" : L("{n} days", "{n} ימים", { n: stats.avgDaysToClose })}
-          hint={L("average", "ממוצע")}
+          hint={
+            speed === null
+              ? L("average", "ממוצע")
+              : L("first reply in ~{h}h (median)", "תגובה ראשונה תוך ~{h} ש׳ (חציון)", { h: speed })
+          }
         />
       </div>
+
+      {/* Where leads drop off */}
+      <Section title={L("Funnel", "משפך")} icon={<Timer />}>
+        <div className="space-y-1.5">
+          {(
+            [
+              ["new", L("Came in", "נכנסו"), flow.new],
+              ["contacted", L("Contacted", "נוצר קשר"), flow.contacted],
+              ["quoted", L("Quoted", "קיבלו הצעה"), flow.quoted],
+              ["won", L("Won", "נסגרו"), flow.won],
+            ] as const
+          ).map(([id, label, n]) => {
+            const pct = flow.new ? Math.round((n / flow.new) * 100) : 0;
+            return (
+              <div key={id} className="flex items-center gap-2 text-sm">
+                <span className="w-24 shrink-0 text-muted">{label}</span>
+                <span className="h-6 flex-1 overflow-hidden rounded-md bg-surface-2">
+                  <span
+                    className={cn("flex h-full items-center rounded-md px-2 font-mono text-xs font-bold", id === "won" ? "bg-ok text-surface" : "bg-navy text-surface")}
+                    style={{ width: `${Math.max(pct, 8)}%` }}
+                  >
+                    {n}
+                  </span>
+                </span>
+                <span className="w-10 text-end font-mono text-xs text-faint">{pct}%</span>
+              </div>
+            );
+          })}
+        </div>
+      </Section>
+
+      {reasons.length > 0 ? (
+        <Section title={L("Why leads are lost", "למה לידים אובדים")}>
+          <BarList
+            rows={reasons.slice(0, 6).map(([reason, n]) => ({ id: reason, label: reason, value: n, display: String(n) }))}
+            title={L("Lost reasons", "סיבות אובדן")}
+            max={Math.max(...reasons.map(([, n]) => n))}
+          />
+        </Section>
+      ) : null}
 
       {sourceRows.length ? (
         <Section title={L("Which source converts", "איזה מקור סוגר")}>

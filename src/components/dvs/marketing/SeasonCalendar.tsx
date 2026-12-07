@@ -7,6 +7,7 @@ import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
 import { Badge, Btn, Section } from "../ui";
 import { useMarketingUi } from "./state";
+import { useAudience } from "./useAudience";
 
 /**
  * Twelve months of campaign ideas for a NY / NJ vent business. This month
@@ -16,7 +17,11 @@ export function SeasonCalendar() {
   const L = useTx();
   const lang = useDvs((s) => s.settings.uiLang);
   const campaigns = useDvs((s) => s.campaigns);
-  const openWizard = useMarketingUi((s) => s.openWizard);
+  const openWizardRaw = useMarketingUi((s) => s.openWizard);
+  const audience = useAudience();
+  const countOf = (id: string) => audience.segments.find((x) => x.id === id)?.count ?? 0;
+  // An empty audience would open a dead end: start at the audience step with the message picked.
+  const openWizard = (segment: string, preset: string) => openWizardRaw(countOf(segment) > 0 ? segment : null, preset);
   const today = todayISO();
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
@@ -51,7 +56,10 @@ export function SeasonCalendar() {
             </div>
             <p className="font-bold">{lang === "he" ? idea.he : idea.en}</p>
             <p className="text-sm text-muted">{lang === "he" ? idea.dhe : idea.den}</p>
-            <p className="text-xs text-faint">{L("Audience: {s}", "קהל: {s}", { s: segmentLabel(idea.segment, lang) })}</p>
+            <p className="text-xs text-faint">
+              {L("Audience: {s}", "קהל: {s}", { s: segmentLabel(idea.segment, lang) })} ·{" "}
+              {countOf(idea.segment) > 0 ? L("{n} people", "{n} אנשים", { n: countOf(idea.segment) }) : L("nobody yet, pick another audience", "אין עדיין אף אחד, בחרו קהל אחר")}
+            </p>
             <Btn size="sm" tone={i === 0 ? "accent" : "outline"} className="mt-auto self-start" onClick={() => openWizard(idea.segment, idea.preset)}>
               <Send className="size-3.5" />
               {i === 0 ? L("Start now", "התחל עכשיו") : L("Plan it", "תכנן")}
@@ -66,6 +74,7 @@ export function SeasonCalendar() {
               type="button"
               onClick={() => openWizard(idea.segment, idea.preset)}
               title={lang === "he" ? idea.he : idea.en}
+              aria-current={idea.month === month ? "date" : undefined}
               className={cn(
                 "flex w-28 flex-col items-start gap-0.5 rounded-lg border px-2.5 py-2 text-start transition-colors hover:border-accent",
                 idea.month === month ? "border-accent bg-surface" : "border-line bg-surface-2",

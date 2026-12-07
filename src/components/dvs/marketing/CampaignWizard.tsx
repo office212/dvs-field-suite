@@ -402,7 +402,10 @@ function WizardBody({ initialSegment, initialPreset }: { initialSegment: string 
           excluded={excluded}
           setExcluded={setExcluded}
           channel={channel}
-          summary={L("{n} of {total} selected", "{n} מתוך {total} נבחרו", { n: chosen.length, total: reachable.length })}
+          summary={
+            L("{n} of {total} selected", "{n} מתוך {total} נבחרו", { n: chosen.length, total: reachable.length }) +
+            (useB ? ` · ${L("A: {a}, B: {b}", "A: {a}, B: {b}", { a: Math.ceil(chosen.length / 2), b: Math.floor(chosen.length / 2) })}` : "")
+          }
         />
       ) : null}
     </Sheet>

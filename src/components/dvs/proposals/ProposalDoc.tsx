@@ -1,15 +1,17 @@
 import { useBackLayer } from "@/lib/dvs/backstack";
-import { FileSignature, Printer, X } from "lucide-react";
+import { Check, FileSignature, Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatISODate, money } from "@/lib/dvs/calc";
-import { chosenOption, createdOn, expiresOn, lineTotal, optionTotals, recommendedOption } from "@/lib/dvs/proposals";
+import { chosenOption, createdOn, daysLeft, expiresOn, isExpired, lineTotal, optionTotals, recommendedOption } from "@/lib/dvs/proposals";
 import { useDvs } from "@/lib/dvs/store";
 import { useTx } from "@/lib/dvs/tx";
 import type { Proposal, ProposalOption, ReportLang, Settings } from "@/lib/dvs/types";
-import { Block, Letterhead, Page, Party, SignatureLine, Totals } from "../docs/paper";
+import { PayOptionsBlock } from "../payments/PayOptionsBlock";
+import { Block, DocFooter, Letterhead, Page, Party, SignatureLine, Totals } from "../docs/paper";
+import { pdfTitle, printAs } from "../docs/prefs";
 import { LANG_OPTIONS } from "../docs/strings";
-import { Btn, Segment } from "../ui";
+import { Btn, Segment, Toggle } from "../ui";
 import { useProposalsUi } from "./state";
 
 /* Proposal copy in the three document languages. */
@@ -40,6 +42,17 @@ const P = {
     choose: "Option chosen",
     clientSign: "Client signature and date",
     techSign: "For {biz}",
+    compare: "Compare the options",
+    lines: "Items",
+    expires: "Prices hold for {n} more days",
+    expiresToday: "Prices hold through today",
+    expired: "EXPIRED",
+    acceptedOn: "Accepted on {date}",
+    signedBy: "Signed by {name}",
+    financing: "Pay over time",
+    financingBody:
+      "About {monthly} a month over 12 months ({total} total, before any financing charges). Ask us about payment plans; approval and terms come from the lender.",
+    payDeposit: "Pay the deposit to book",
   },
   es: {
     title: "Propuesta",
@@ -59,14 +72,25 @@ const P = {
     tax: "Impuesto",
     total: "Total",
     deposit: "Depósito para reservar",
-    balance: "Saldo al terminar",
+    balance: "Saldo al terminar el trabajo",
     notes: "Notas",
     terms: "Condiciones",
     termsBody:
-      "Los precios valen hasta la fecha indicada. El trabajo se agenda al recibir el depósito. Si algo oculto en paredes o techos cambia el trabajo, se cotiza antes de hacerlo. Los materiales son de {biz} hasta el pago total.",
+      "Los precios son válidos hasta la fecha indicada. El trabajo se agenda al recibir el depósito. Si algo oculto en paredes o techos cambia el trabajo, se lo cotizamos antes de hacerlo. Los materiales siguen siendo propiedad de {biz} hasta el pago total.",
     choose: "Opción elegida",
     clientSign: "Firma del cliente y fecha",
     techSign: "Por {biz}",
+    compare: "Compare las opciones",
+    lines: "Partidas",
+    expires: "Los precios se mantienen {n} días más",
+    expiresToday: "Los precios se mantienen hasta hoy",
+    expired: "VENCIDA",
+    acceptedOn: "Aceptada el {date}",
+    signedBy: "Firmada por {name}",
+    financing: "Pague a plazos",
+    financingBody:
+      "Aproximadamente {monthly} al mes durante 12 meses ({total} en total, sin contar cargos de financiamiento). Pregúntenos por los planes de pago; la aprobación y las condiciones las da la financiera.",
+    payDeposit: "Pague el depósito para reservar",
   },
   he: {
     title: "הצעת עבודה",
@@ -94,6 +118,17 @@ const P = {
     choose: "האפשרות שנבחרה",
     clientSign: "חתימת הלקוח ותאריך",
     techSign: "בשם {biz}",
+    compare: "השוואת האפשרויות",
+    lines: "פריטים",
+    expires: "המחירים בתוקף עוד {n} ימים",
+    expiresToday: "המחירים בתוקף עד היום",
+    expired: "פג תוקף",
+    acceptedOn: "התקבלה ב-{date}",
+    signedBy: "נחתם על ידי {name}",
+    financing: "תשלום בתשלומים",
+    financingBody:
+      "כ-{monthly} לחודש במשך 12 חודשים ({total} בסך הכול, לפני עלויות מימון). שאלו אותנו על תוכניות תשלום; האישור והתנאים נקבעים על ידי הגוף המממן.",
+    payDeposit: "תשלום מקדמה לשריון",
   },
 } satisfies Record<ReportLang, Record<string, string>>;
 
@@ -117,6 +152,7 @@ function PrintOverlay({ proposal }: { proposal: Proposal }) {
   const [lang, setLang] = useState<ReportLang>(reportLang);
   const chosen = chosenOption(proposal);
   const [scope, setScope] = useState<"all" | "chosen">(chosen ? "chosen" : "all");
+  const upsert = useDvs((s) => s.upsert);
 
   useBackLayer(true, () => useProposalsUi.getState().print(null));
   useEffect(() => {
@@ -162,7 +198,18 @@ function PrintOverlay({ proposal }: { proposal: Proposal }) {
                 />
               </div>
             ) : null}
-            <Btn tone="accent" size="lg" className="w-full" onClick={() => window.print()}>
+            <Toggle
+              on={Boolean(proposal.financing)}
+              onChange={(on) => upsert("proposals", { ...proposal, financing: on })}
+              label={L("Financing note", "הערת מימון")}
+              hint={L("Shows a monthly estimate over 12 months.", "מציג הערכה חודשית על פני 12 חודשים.")}
+            />
+            <Btn
+              tone="accent"
+              size="lg"
+              className="w-full"
+              onClick={() => printAs(pdfTitle([P[lang].title, proposal.number, proposal.clientName]))}
+            >
               <Printer className="size-4" />
               {L("Print / Save PDF", "הדפסה / שמירה כ-PDF")}
             </Btn>
@@ -193,9 +240,16 @@ export function ProposalPaper({
   const options = only ? [only] : proposal.options;
   const rec = recommendedOption(proposal);
   const accepted = proposal.status === "accepted" ? proposal.chosenOptionId : null;
+  const expired = isExpired(proposal);
+  const left = daysLeft(proposal);
+  const decidedOn = proposal.decidedAt ? formatISODate(proposal.decidedAt.slice(0, 10), locale) : "";
+  const all = proposal.options.map((option) => ({ option, totals: optionTotals(option, proposal.taxPct, proposal.depositPct) }));
+  const shownTotals = options.map((option) => optionTotals(option, proposal.taxPct, proposal.depositPct));
+  const priciest = Math.max(0, ...shownTotals.map((x) => x.total));
+  const payFor = accepted ? all.find((x) => x.option.id === accepted) : options.length === 1 ? all.find((x) => x.option.id === options[0].id) : null;
 
   return (
-    <Page lang={lang}>
+    <Page lang={lang} watermark={expired ? t.expired : undefined} watermarkTone="muted">
       <Letterhead
         settings={settings}
         lang={lang}
@@ -212,7 +266,81 @@ export function ProposalPaper({
         <Party label={t.from} lines={[biz, settings.techName, settings.phone, settings.email]} />
       </div>
 
-      <h2 className="mt-6 text-xl font-extrabold">{proposal.title}</h2>
+      <div className="mt-6 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-xl font-extrabold">{proposal.title}</h2>
+        {accepted ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-paper-ok px-3 py-1 text-xs font-bold text-paper-ok-ink">
+            <Check className="size-3.5" aria-hidden="true" />
+            {decidedOn ? t.acceptedOn.replace("{date}", decidedOn) : t.chosen}
+          </span>
+        ) : !expired && proposal.status !== "declined" ? (
+          <span className="rounded-full bg-paper-soft px-3 py-1 text-xs font-bold">
+            {left > 0 ? t.expires.replace("{n}", String(left)) : t.expiresToday}
+          </span>
+        ) : null}
+      </div>
+
+      {options.length > 1 ? (
+        <section className="doc-row mt-4 overflow-x-auto rounded-lg border border-paper-line">
+          <table className="w-full border-collapse text-sm tabular-nums">
+            <caption className="bg-paper-soft px-3 py-2 text-start text-xs font-bold tracking-widest text-paper-muted uppercase">
+              {t.compare}
+            </caption>
+            <thead>
+              <tr className="border-b-2 border-paper-ink text-xs">
+                <th className="px-3 py-1.5 text-start" />
+                {options.map((option, index) => (
+                  <th key={option.id} className="px-3 py-1.5 text-end align-bottom font-bold">
+                    {t.option} {index + 1}
+                    {rec?.id === option.id && !accepted ? <span className="block text-[10px] text-accent uppercase">{t.recommended}</span> : null}
+                    {accepted === option.id ? <span className="block text-[10px] text-paper-ok-ink uppercase">{t.chosen}</span> : null}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-paper-line">
+                <th className="px-3 py-1.5 text-start font-semibold">{t.description}</th>
+                {options.map((option) => (
+                  <td key={option.id} className="px-3 py-1.5 text-end">
+                    {option.name}
+                  </td>
+                ))}
+              </tr>
+              <tr className="border-b border-paper-line">
+                <th className="px-3 py-1.5 text-start font-semibold">{t.lines}</th>
+                {options.map((option) => (
+                  <td key={option.id} className="px-3 py-1.5 text-end font-mono">
+                    {option.lines.length}
+                  </td>
+                ))}
+              </tr>
+              {proposal.depositPct > 0 ? (
+                <tr className="border-b border-paper-line">
+                  <th className="px-3 py-1.5 text-start font-semibold">{t.deposit}</th>
+                  {shownTotals.map((x, index) => (
+                    <td key={options[index].id} className="px-3 py-1.5 text-end font-mono" dir="ltr">
+                      {money(x.deposit)}
+                    </td>
+                  ))}
+                </tr>
+              ) : null}
+              <tr>
+                <th className="px-3 py-1.5 text-start font-extrabold">{t.total}</th>
+                {shownTotals.map((x, index) => (
+                  <td
+                    key={options[index].id}
+                    className={`px-3 py-1.5 text-end font-mono font-extrabold ${x.total === priciest ? "" : "text-paper-ok-ink"}`}
+                    dir="ltr"
+                  >
+                    {money(x.total)}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      ) : null}
 
       {options.map((option, index) => {
         const totals = optionTotals(option, proposal.taxPct, proposal.depositPct);
@@ -273,6 +401,28 @@ export function ProposalPaper({
         </Block>
       ) : null}
 
+      {proposal.financing && priciest > 0 ? (
+        <Block title={t.financing}>
+          <p>
+            {t.financingBody
+              .replace("{monthly}", money(Math.ceil((payFor?.totals.total ?? priciest) / 12)))
+              .replace("{total}", money(payFor?.totals.total ?? priciest))}
+          </p>
+        </Block>
+      ) : null}
+
+      {payFor && payFor.totals.deposit > 0 && !expired && proposal.status !== "declined" ? (
+        <PayOptionsBlock
+          amount={payFor.totals.deposit}
+          jobId={proposal.number}
+          lang={lang}
+          settings={settings}
+          variant="paper"
+          title={t.payDeposit}
+          className="doc-row mt-6"
+        />
+      ) : null}
+
       <Block title={t.terms}>
         <p className="text-xs text-paper-muted">{t.termsBody.replace("{biz}", biz)}</p>
       </Block>
@@ -284,10 +434,18 @@ export function ProposalPaper({
           </p>
         ) : null}
         <div className="flex flex-col gap-6 sm:flex-row print:flex-row">
-          <SignatureLine label={t.clientSign} />
+          <SignatureLine
+            label={
+              proposal.signedName?.trim()
+                ? `${t.signedBy.replace("{name}", proposal.signedName.trim())}${decidedOn ? ` · ${decidedOn}` : ""}`
+                : t.clientSign
+            }
+            image={proposal.signature ?? null}
+          />
           <SignatureLine label={t.techSign.replace("{biz}", biz)} />
         </div>
       </div>
+      <DocFooter settings={settings} reference={proposal.number} />
     </Page>
   );
 }

@@ -16,6 +16,9 @@ type LeadsUi = {
   focus: { to: LeadsFocus; nonce: number } | null;
   /** Lead waiting on "start a visit?" — it replaces the job on screen. */
   starting: Lead | null;
+  /** Lead whose quick-reply picker is open. */
+  replyFor: Lead | null;
+  setReplyFor: (lead: Lead | null) => void;
   edit: (draft: Lead, isNew: boolean) => void;
   close: () => void;
   setStage: (stage: LeadStatus) => void;
@@ -28,6 +31,8 @@ export const useLeadsUi = create<LeadsUi>()((set) => ({
   stage: "new",
   focus: null,
   starting: null,
+  replyFor: null,
+  setReplyFor: (replyFor) => set({ replyFor }),
   edit: (draft, isNew) => set({ editing: { draft, isNew } }),
   close: () => set({ editing: null }),
   setStage: (stage) => set({ stage }),

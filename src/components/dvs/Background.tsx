@@ -626,6 +626,37 @@ function useIncomingShares() {
   }, [hydrated]);
 }
 
+/**
+ * Desktop: drop a .dvspack file anywhere on the app window to open it, not
+ * only on the Crew sync sheet. Other files (photos onto a photo box) are left
+ * to whatever is under the pointer.
+ */
+function useDropPackAnywhere() {
+  useEffect(() => {
+    const isPack = (event: DragEvent) => [...(event.dataTransfer?.items ?? [])].some((item) => item.kind === "file") && event.dataTransfer?.types.includes("Files");
+    const onOver = (event: DragEvent) => {
+      if (event.defaultPrevented || !isPack(event)) return;
+      // Only claim the drop when nothing under the pointer wants it.
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    };
+    const onDrop = (event: DragEvent) => {
+      if (event.defaultPrevented) return;
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      // Never let a stray file drop navigate the tab away from the app mid-job.
+      event.preventDefault();
+      if (/\.(dvspack|json)$/i.test(file.name)) void openPackFile(file);
+    };
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
+}
+
 /** What the service worker stashed from a share (see public/sw.js). */
 async function readShared(): Promise<{ title?: string; text?: string; url?: string; file?: File } | null> {
   const params = new URLSearchParams(location.search);
@@ -739,11 +770,22 @@ function GuidedTour() {
   const Icon = current.icon;
   const pad = 6;
   const below = rect ? rect.top + rect.height / 2 < window.innerHeight / 2 : false;
-  const cardStyle: CSSProperties = rect
+  const vertical: CSSProperties = rect
     ? below
       ? { top: Math.min(window.innerHeight - 240, rect.bottom + 14) }
       : { bottom: Math.min(window.innerHeight - 240, window.innerHeight - rect.top + 14) }
     : { top: "50%", transform: "translateY(-50%)" };
+  // On wide screens the card sits next to its control instead of mid-screen.
+  const wide = window.innerWidth >= 640;
+  const cardWidth = 384;
+  const cardStyle: CSSProperties =
+    rect && wide
+      ? {
+          ...vertical,
+          width: cardWidth,
+          left: Math.max(12, Math.min(window.innerWidth - cardWidth - 12, rect.left + rect.width / 2 - cardWidth / 2)),
+        }
+      : vertical;
   const he = lang === "he";
 
   return (
@@ -753,7 +795,7 @@ function GuidedTour() {
       ) : (
         <div className="absolute inset-0 bg-[rgb(6_12_24/0.62)]" />
       )}
-      <div className="absolute inset-x-3 z-[86] mx-auto max-w-sm" style={cardStyle}>
+      <div className={cn("absolute z-[86]", rect && wide ? "" : "inset-x-3 mx-auto max-w-sm")} style={cardStyle}>
         <div className="sheet-in rounded-2xl border border-line bg-surface p-4 shadow-pop">
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
@@ -813,7 +855,7 @@ const NEWS: { screen: Screen | null; en: [string, string]; he: [string, string] 
   { screen: "plans", en: ["Service plans", "Yearly memberships with their own visit schedule."], he: ["מנויים", "מנויים שנתיים עם לוח ביקורים משלהם."] },
   { screen: "marketing", en: ["Marketing", "Campaigns to past clients, referral cards and reviews."], he: ["שיווק", "קמפיינים ללקוחות קודמים, כרטיסי הפניה וביקורות."] },
   { screen: "schedule", en: ["Schedule & route", "Reminders for tomorrow and the day's driving order."], he: ["יומן ומסלול", "תזכורות למחר וסדר הנסיעה של היום."] },
-  { screen: null, en: ["Faster everywhere", "The search box now does sums (=240*1.08), finds clients with @ and jobs with #, and learns what you use."], he: ["מהיר יותר בכל מקום", "תיבת החיפוש מחשבת (=240*1.08), מוצאת לקוחות עם @ ועבודות עם #, ולומדת מה אתם משתמשים."] },
+  { screen: null, en: ["Faster everywhere", "The search box now does sums (=240*1.08), finds clients with @ and jobs with #, and learns what you use."], he: ["מהיר יותר בכל מקום", "תיבת החיפוש מחשבת (\u2066=240*1.08\u2069), מוצאת לקוחות עם @ ועבודות עם #, ולומדת מה אתם משתמשים."] },
   { screen: null, en: ["Easier to read", "Stronger contrast, high-contrast and bold-text options, and an offline indicator."], he: ["קל יותר לקרוא", "ניגודיות חזקה יותר, מצב ניגודיות גבוהה וטקסט מודגש, וחיווי כשאין רשת."] },
 ];
 
@@ -853,10 +895,11 @@ function WhatsNewSheet() {
         {NEWS.map((item) => {
           const [title, body] = he ? item.he : item.en;
           const target = item.screen;
+          const Icon = DESTINATIONS.find((dest) => dest.id === target)?.icon ?? Sparkles;
           return (
             <li key={item.en[0]} className="flex items-start gap-3 rounded-xl border border-line bg-surface-2 p-3">
               <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-                <Sparkles className="size-4" />
+                <Icon className="size-4" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold">{title}</p>
@@ -926,6 +969,7 @@ export function Background() {
   useStoragePressure();
   useKeepAwake();
   useIncomingShares();
+  useDropPackAnywhere();
   useFirstRunFlows();
   return (
     <>

@@ -7,6 +7,7 @@ import {
   Gift,
   Home as HomeIcon,
   Image as ImageIcon,
+  MessageSquare,
   Newspaper,
   Plus,
   Printer,
@@ -37,7 +38,7 @@ import {
   type CaptionStyle,
   type PostTopic,
 } from "@/lib/dvs/campaigns";
-import { copyText, shareText, whatsappUrl } from "@/lib/dvs/share";
+import { copyText, shareText, smsUrl, whatsappUrl } from "@/lib/dvs/share";
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
 import type { Job, ReferralCode, ReportLang } from "@/lib/dvs/types";
@@ -72,6 +73,13 @@ function useCopy() {
   };
 }
 
+/** QR scanners only open a link when it has a scheme: "site.com" → "https://site.com". */
+function qrUrl(link: string) {
+  const t = link.trim();
+  if (!t) return "";
+  return /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+}
+
 function startLang(uiLang: string): ReportLang {
   return uiLang === "he" ? "he" : "en";
 }
@@ -91,6 +99,7 @@ function ReviewsSheet({ onClose }: { onClose: () => void }) {
   const today = todayISO();
   const [lang, setLang] = useState<ReportLang>(startLang(settings.uiLang));
   const [filter, setFilter] = useState<ReviewFilter>("waiting");
+  const [via, setVia] = useState<"whatsapp" | "sms">("whatsapp");
   const copy = useCopy();
   const list = useMemo(() => reviewCandidates(jobs, today), [jobs, today]);
   const stats = useMemo(() => reviewStats(jobs, today), [jobs, today]);
@@ -140,6 +149,15 @@ function ReviewsSheet({ onClose }: { onClose: () => void }) {
             ]}
           />
           <Segment label={L("Language", "שפה")} value={lang} options={MESSAGE_LANGS} onChange={setLang} />
+          <Segment
+            label={L("Send by", "לשלוח ב")}
+            value={via}
+            onChange={setVia}
+            options={[
+              { id: "whatsapp", label: "WhatsApp" },
+              { id: "sms", label: L("Text", "SMS") },
+            ]}
+          />
         </div>
         {shown.length === 0 ? (
           <EmptyState
@@ -182,13 +200,13 @@ function ReviewsSheet({ onClose }: { onClose: () => void }) {
                         {L("Mark asked", "סמן נשאל")}
                       </Btn>
                       <a
-                        href={whatsappUrl(job.clientPhone, reviewAskText(job, settings, lang))}
-                        target="_blank"
+                        href={via === "sms" ? smsUrl(job.clientPhone, reviewAskText(job, settings, lang)) : whatsappUrl(job.clientPhone, reviewAskText(job, settings, lang))}
+                        target={via === "sms" ? undefined : "_blank"}
                         rel="noopener noreferrer"
                         onClick={() => mark(job, true)}
                         className="press inline-flex h-9 items-center gap-1.5 rounded-lg border border-ok/40 bg-ok-soft px-3 text-xs font-bold text-ok"
                       >
-                        <WhatsAppIcon className="size-4" />
+                        {via === "sms" ? <MessageSquare className="size-4" /> : <WhatsAppIcon className="size-4" />}
                         {L("Ask", "בקש")}
                       </a>
                     </>
@@ -200,8 +218,8 @@ function ReviewsSheet({ onClose }: { onClose: () => void }) {
         )}
         <p className="text-xs text-faint">
           {L(
-            "Best time to ask is the same day, while the clean vent is fresh. Tapping Ask opens WhatsApp and marks the job as asked.",
-            "הזמן הכי טוב לבקש הוא באותו יום, כשהניקוי עוד טרי. לחיצה על 'בקש' פותחת WhatsApp ומסמנת את העבודה כנשאלה.",
+            "Best time to ask is the same day, while the clean vent is fresh. Tapping Ask opens WhatsApp or Messages and marks the job as asked.",
+            "הזמן הכי טוב לבקש הוא באותו יום, כשהניקוי עוד טרי. לחיצה על 'בקש' פותחת WhatsApp או הודעות ומסמנת את העבודה כנשאלה.",
           )}
         </p>
       </div>
@@ -687,7 +705,7 @@ function FlyerPrint({ onClose }: { onClose: () => void }) {
           <span className="size-10 rounded-full border border-paper-line" />
         </div>
       ) : null}
-      <img src={logoSrc(settings)} alt="" className={cn("object-contain", compact ? "mx-auto h-12" : "h-16")} />
+      <img src={logoSrc(settings)} alt="" className={cn("object-contain", compact ? "mx-auto h-12" : "h-16 self-start")} />
       <h1 className={cn("mt-6 leading-tight font-extrabold text-navy", compact ? "text-center text-2xl" : "text-5xl")}>{t.head}</h1>
       <p className={cn("mt-3 text-paper-muted", compact ? "text-center text-sm" : "text-xl")}>{t.sub}</p>
       <ul className={cn("mt-6 space-y-2", compact ? "text-sm" : "text-xl")}>
@@ -711,7 +729,7 @@ function FlyerPrint({ onClose }: { onClose: () => void }) {
         </div>
         {link.trim() ? (
           <div className="text-center">
-            <QrCode text={link.trim()} size={compact ? 110 : 150} />
+            <QrCode text={qrUrl(link)} size={compact ? 110 : 150} />
             <p className="mt-1 text-xs font-bold text-paper-muted uppercase">{t.scan}</p>
           </div>
         ) : null}
@@ -756,7 +774,7 @@ function NeighborPrint({ onClose }: { onClose: () => void }) {
   const [offer, setOffer] = useState(settings.uiLang === "he" ? "10$ הנחה השבוע" : "$10 off this week");
   const [lang, setLang] = useState<ReportLang>(startLang(settings.uiLang));
   const text = neighborNote(settings, lang, street.trim(), offer.trim());
-  const link = (settings.bookingUrl ?? settings.site).trim();
+  const link = qrUrl(settings.bookingUrl ?? settings.site);
 
   const controls = (
     <>
@@ -938,20 +956,20 @@ export function GrowthTiles() {
     { id: "results", icon: <BarChart3 />, title: L("Campaign results", "תוצאות קמפיינים"), sub: L("Booked, revenue, per message", "הזמנות, הכנסה, להודעה") },
   ];
   return (
-    <ul className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       {tiles.map((t) => (
         <li key={t.id} className="min-w-0">
           <button
             type="button"
             onClick={() => setTool(t.id)}
-            className="press flex h-full w-full min-w-0 items-center gap-3 rounded-xl border border-line bg-surface p-3 text-start shadow-card transition-colors hover:border-accent/60"
+            className="press relative flex h-full w-full min-w-0 flex-col items-start gap-2 rounded-xl border border-line bg-surface p-3 text-start shadow-card transition-colors hover:border-accent/60 sm:flex-row sm:items-center sm:gap-3"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent [&>svg]:size-5">{t.icon}</span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent sm:size-10 [&>svg]:size-5">{t.icon}</span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold">{t.title}</span>
-              <span className="block truncate text-xs text-muted">{t.sub}</span>
+              <span className="block text-sm leading-snug font-bold sm:truncate">{t.title}</span>
+              <span className="line-clamp-2 block text-xs text-muted sm:truncate">{t.sub}</span>
             </span>
-            {t.badge}
+            {t.badge ? <span className="absolute end-2 top-2 sm:static">{t.badge}</span> : null}
           </button>
         </li>
       ))}

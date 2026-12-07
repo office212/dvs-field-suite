@@ -140,7 +140,7 @@ export function MarketingScreen() {
   );
 
   const newBtn = (
-    <Btn tone="accent" onClick={() => ui.openWizard()}>
+    <Btn tone="accent" className="shrink-0 whitespace-nowrap" onClick={() => ui.openWizard()}>
       <Plus className="size-4" />
       {L("New campaign", "קמפיין חדש")}
     </Btn>
@@ -157,7 +157,7 @@ export function MarketingScreen() {
           label={L("Jobs booked", "עבודות שהוזמנו")}
           value={kpis.jobs}
           tone={kpis.jobs ? "ok" : "plain"}
-          hint={kpis.messages ? L("{pct}% of messages · 90 days", "{pct}% מההודעות · 90 יום", { pct: Math.round((kpis.jobs / kpis.messages) * 1000) / 10 }) : L("within 90 days", "תוך 90 יום")}
+          hint={kpis.messages ? L("{pct}% of messages", "{pct}% מההודעות", { pct: Math.round((kpis.jobs / kpis.messages) * 1000) / 10 }) : L("within 90 days", "תוך 90 יום")}
           onClick={kpis.messages ? () => ui.setTool("results") : undefined}
         />
         <StatCard label={L("Revenue", "הכנסה")} value={<span dir="ltr">{moneyShort(kpis.revenue)}</span>} tone="accent" hint={L("attributed", "מיוחס לקמפיינים")} />
@@ -318,7 +318,8 @@ function CampaignRow({ campaign, jobs, locale }: { campaign: Campaign; jobs: Job
         <span className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs">
           <span className="text-muted">{L("{s} of {t} sent", "{s} מתוך {t} נשלחו", { s: p.sent, t: p.total })}</span>
           <span className={result.jobIds.length ? "font-bold text-ok" : "text-faint"}>
-            {L("{n} booked", "{n} הזמינו", { n: result.jobIds.length })} · <span dir="ltr">{money(result.revenue)}</span>
+            {L("{n} booked", "{n} הזמינו", { n: result.jobIds.length })}
+            {p.sent ? ` (${Math.round((result.jobIds.length / p.sent) * 100)}%)` : ""} · <span dir="ltr">{money(result.revenue)}</span>
           </span>
         </span>
       </button>

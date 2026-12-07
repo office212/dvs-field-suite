@@ -1,4 +1,4 @@
-import { Check, CopyPlus, MessageSquare, Play, Plus, Printer, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { Check, CopyPlus, MessageSquare, PenLine, Play, Plus, Printer, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -31,6 +31,7 @@ import { ConfirmSheet } from "../leads/ConfirmSheet";
 import { Badge, Btn, Field, NumberInput, Segment, Sheet, WhatsAppIcon, controlClass } from "../ui";
 import { kindBlurb, kindLabel, statusLabel, statusTone } from "./labels";
 import { OptionEditor } from "./LineEditor";
+import { SignSheet } from "./SignSheet";
 import { useProposalsUi } from "./state";
 
 const MSG_LANGS: { id: ReportLang; label: string }[] = [
@@ -66,6 +67,7 @@ function ProposalForm({ initial, isNew: startedNew, onClose }: { initial: Propos
   const [isNew, setIsNew] = useState(startedNew);
   const [tab, setTab] = useState(() => (recommendedOption(initial) ?? initial.options[0])?.id ?? "");
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [signing, setSigning] = useState(false);
   const [pendingKind, setPendingKind] = useState<ProposalKind | null>(null);
   const [msgLang, setMsgLang] = useState<ReportLang>(reportLang);
   const [pickId, setPickId] = useState<string>(initial.chosenOptionId ?? recommendedOption(initial)?.id ?? "");
@@ -375,7 +377,19 @@ function ProposalForm({ initial, isNew: startedNew, onClose }: { initial: Propos
                 <Check className="size-4" />
                 {L("Client said yes", "הלקוח אישר")}
               </Btn>
-            ) : (
+            ) : null}
+            {draft.status !== "accepted" && draft.options.length > 0 ? (
+              <Btn
+                tone="accent"
+                onClick={() => {
+                  if (save()) setSigning(true);
+                }}
+              >
+                <PenLine className="size-4" />
+                {L("Sign on this phone", "חתימה בטלפון")}
+              </Btn>
+            ) : null}
+            {draft.status !== "accepted" ? null : (
               <Btn
                 tone="accent"
                 onClick={() => {
@@ -394,7 +408,8 @@ function ProposalForm({ initial, isNew: startedNew, onClose }: { initial: Propos
             ) : (
               <Btn
                 onClick={() => {
-                  const saved = save(reopen(draft));
+                  // A reopened proposal is no longer signed.
+                  const saved = save({ ...reopen(draft), signature: null, signedName: "" });
                   if (saved) toast(L("Proposal reopened", "ההצעה נפתחה מחדש"));
                 }}
               >
@@ -435,6 +450,24 @@ function ProposalForm({ initial, isNew: startedNew, onClose }: { initial: Propos
           </section>
         </div>
       </Sheet>
+
+      {signing ? (
+        <SignSheet
+          open
+          proposal={draft}
+          lang={msgLang}
+          onClose={() => setSigning(false)}
+          onSigned={(signed) => {
+            const saved = save(signed);
+            if (saved) {
+              const picked = saved.options.find((item) => item.id === saved.chosenOptionId);
+              toast.success(L("Signed and accepted: {name}", "נחתם והתקבל: {name}", { name: picked?.name ?? "" }), {
+                action: { label: L("Start job", "התחל עבודה"), onClick: () => startJob(saved.id) },
+              });
+            }
+          }}
+        />
+      ) : null}
 
       <ConfirmSheet
         open={confirm === "accept"}

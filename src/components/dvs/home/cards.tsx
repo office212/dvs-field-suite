@@ -23,7 +23,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { latestJobs, todaysBook } from "@/lib/dvs/book";
@@ -174,6 +174,21 @@ export function DailyGoalCard() {
   const streak = useMemo(() => workStreak(latestJobs(archive), today), [archive, today]);
   const pct = goal > 0 ? Math.min(100, Math.round((billed / goal) * 100)) : 0;
   const hit = goal > 0 && billed >= goal;
+
+  // Celebrate once a day when the goal is crossed.
+  useEffect(() => {
+    if (!hit) return;
+    try {
+      if (localStorage.getItem("dvs-goal-hit") === today) return;
+      localStorage.setItem("dvs-goal-hit", today);
+    } catch {
+      return;
+    }
+    buzz();
+    toast.success(L("Daily goal hit: {v}", "היעד היומי הושג: {v}", { v: money(billed) }));
+    // L changes identity each render; the guard above makes this run once a day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hit, today]);
 
   const save = () => {
     patchSettings({ dailyGoal: Math.max(0, Math.round(value)) });
@@ -374,8 +389,22 @@ export function CallListCard() {
             {showAll ? L("Show less", "הצג פחות") : L("Show all {n}", "הצג את כל ה־{n}", { n: left.length })}
           </Btn>
         ) : null}
-        {called.size > 0 && left.length > 0 ? (
-          <p className="mt-1 text-xs text-faint">{L("{n} done today", "{n} טופלו היום", { n: rows.length - left.length })}</p>
+        {left.length > 0 ? (
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="text-xs text-faint">{called.size > 0 ? L("{n} done today", "{n} טופלו היום", { n: rows.length - left.length }) : ""}</span>
+            <Btn
+              size="sm"
+              tone="ghost"
+              onClick={() =>
+                void copyText(left.map((r) => `${r.name} · ${r.phone} · ${r.detail}`).join("\n")).then((ok) =>
+                  ok ? toast.success(L("Call list copied", "רשימת השיחות הועתקה")) : toast.error(L("Could not copy", "ההעתקה נכשלה")),
+                )
+              }
+            >
+              <Copy className="size-3.5" />
+              {L("Copy list", "העתק רשימה")}
+            </Btn>
+          </div>
         ) : null}
       </Section>
     </div>
@@ -603,7 +632,7 @@ export function TomorrowCard() {
           <ul className="space-y-1.5">
             {list.slice(0, 4).map((a) => (
               <li key={a.id} className="flex items-center gap-3 text-sm">
-                <span className="tabular w-16 shrink-0 font-mono font-bold">{fmt(a.time)}</span>
+                <span className="tabular min-w-[4.75rem] shrink-0 font-mono font-bold whitespace-nowrap">{fmt(a.time)}</span>
                 <span className="min-w-0 flex-1 truncate">{a.clientName || a.clientAddress || L("Unnamed client", "לקוח ללא שם")}</span>
                 {a.status === "confirmed" ? <Check className="size-4 shrink-0 text-ok" aria-label={L("Confirmed", "אושר")} /> : null}
               </li>
@@ -619,6 +648,13 @@ export function TomorrowCard() {
       )}
     </Section>
   );
+}
+
+function clock(hhmm: string, lang: "en" | "he") {
+  const [h, m] = hhmm.split(":").map(Number);
+  const d = new Date();
+  d.setHours(h || 0, m || 0, 0, 0);
+  return d.toLocaleTimeString(localeOf(lang), { hour: "numeric", minute: "2-digit" });
 }
 
 /* ------------------------------------------------------------------ */
@@ -675,7 +711,7 @@ export function EndOfDayCard({ now }: { now: Date }) {
       <div className="space-y-3 p-4">
         <p className="text-sm text-muted">
           {e.tomorrowAppts.length
-            ? L("Tomorrow: {n} booked, first at {t}.", "מחר: {n} תורים, הראשון ב-{t}.", { n: e.tomorrowAppts.length, t: e.tomorrowAppts[0].time })
+            ? L("Tomorrow: {n} booked, first at {t}.", "מחר: {n} תורים, הראשון ב-{t}.", { n: e.tomorrowAppts.length, t: clock(e.tomorrowAppts[0].time, lang) })
             : L("Tomorrow: nothing booked yet.", "מחר: עוד אין תורים.")}
           {e.spent > 0 ? ` ${L("Spent {v} today.", "הוצאתם היום {v}.", { v: money(e.spent) })}` : ""}
         </p>

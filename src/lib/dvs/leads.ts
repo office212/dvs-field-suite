@@ -322,17 +322,21 @@ export function bookingFromLead(lead: Lead, appointments: Appointment[], setting
 }
 
 export function leadsCsv(leads: Lead[]) {
-  const header = ["Created", "Name", "Phone", "Address", "Source", "Need", "Status", "Follow up", "Value", "Job", "Note"];
+  const header = ["Created", "Name", "Phone", "Address", "Source", "Source detail", "Need", "Status", "Follow up", "Value", "Score", "Lost reason", "First contact", "Job", "Note"];
   const rows = leads.map((lead) => [
     isoFromDate(new Date(lead.createdAt)),
     lead.name,
     lead.phone,
     lead.address,
     lead.source,
+    lead.sourceDetail ?? "",
     lead.need,
     lead.status,
     lead.followUpOn ?? "",
     (lead.value || 0).toFixed(2),
+    leadScore(lead),
+    lead.lostReason ?? "",
+    lead.contactedAt ?? "",
     lead.jobId ?? "",
     lead.note,
   ]);

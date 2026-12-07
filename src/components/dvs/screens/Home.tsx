@@ -14,6 +14,7 @@ import {
 } from "../home/cards";
 import { HOME_CARDS, useHomeUi, type HomeCardId } from "../home/logic";
 import { WeatherChip } from "../home/weather";
+import { useMarketingUi } from "../marketing/state";
 import {
   AlertTriangle,
   CalendarCheck,
@@ -25,6 +26,7 @@ import {
   FileText,
   LayoutGrid,
   MapPin,
+  Megaphone,
   MoonStar,
   Package,
   Phone,
@@ -797,12 +799,14 @@ function ComingDue() {
   const templates = useDvs((state) => state.templates);
   const reportLang = useDvs((state) => state.reportLang);
   const rows = useMemo(() => comingDue(archive, settings.reminderMonths || 12), [archive, settings.reminderMonths]);
+  const [showAll, setShowAll] = useState(false);
+  const setScreen = useDvs((state) => state.setScreen);
   if (rows.length === 0) return null;
   const annual = templates.find((item) => item.id === "tpl-annual");
   return (
     <Section title={L("Cleanings coming due", "ניקויים שמגיע זמנם")} icon={<Repeat />} action={<Badge tone="accent">{rows.length}</Badge>}>
       <ul className="divide-y divide-line">
-        {rows.slice(0, 6).map(({ job, days, due }) => {
+        {(showAll ? rows : rows.slice(0, 6)).map(({ job, days, due }) => {
           const message = annual ? fillTemplate(annual.body, jobVars(job, settings)) : buildFollowUp(job, reportLang, settings);
           return (
             <li key={job.id} className="flex items-center gap-3 py-2.5">
@@ -823,6 +827,28 @@ function ComingDue() {
           );
         })}
       </ul>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+        {rows.length > 6 ? (
+          <Btn size="sm" tone="ghost" onClick={() => setShowAll(!showAll)}>
+            {showAll ? L("Show less", "הצג פחות") : L("Show all {n}", "הצג את כל ה־{n}", { n: rows.length })}
+          </Btn>
+        ) : (
+          <span />
+        )}
+        {rows.length > 1 ? (
+          <Btn
+            size="sm"
+            tone="outline"
+            onClick={() => {
+              setScreen("marketing");
+              useMarketingUi.getState().openWizard("due");
+            }}
+          >
+            <Megaphone className="size-3.5" />
+            {L("Text them all", "שלח לכולם")}
+          </Btn>
+        ) : null}
+      </div>
     </Section>
   );
 }
@@ -834,12 +860,13 @@ function Estimates() {
   const templates = useDvs((state) => state.templates);
   const setConfirm = useDvs((state) => state.setConfirm);
   const list = useMemo(() => openEstimates(archive), [archive]);
+  const [showAll, setShowAll] = useState(false);
   const today = todayISO();
   if (list.length === 0) return null;
   return (
     <Section title={L("Estimates awaiting a decision", "הצעות מחיר שמחכות להחלטה")} icon={<FileText />} action={<Badge>{list.length}</Badge>}>
       <ul className="divide-y divide-line">
-        {list.slice(0, 5).map((job) => (
+        {(showAll ? list : list.slice(0, 5)).map((job) => (
           <li key={job.id} className="flex items-center gap-3 py-2.5">
             <button type="button" className="min-h-11 min-w-0 flex-1 text-start" onClick={() => setConfirm({ kind: "load", id: job.id })}>
               <p className="truncate text-sm font-bold">{job.clientName || job.id}</p>
@@ -855,6 +882,11 @@ function Estimates() {
           </li>
         ))}
       </ul>
+      {list.length > 5 ? (
+        <Btn size="sm" tone="ghost" className="mt-1" onClick={() => setShowAll(!showAll)}>
+          {showAll ? L("Show less", "הצג פחות") : L("Show all {n}", "הצג את כל ה־{n}", { n: list.length })}
+        </Btn>
+      ) : null}
     </Section>
   );
 }

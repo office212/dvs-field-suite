@@ -435,7 +435,18 @@ export function SettingsOverlay() {
       { root, rootMargin: "-120px 0px -55% 0px" },
     );
     root.querySelectorAll("[data-section]").forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    // The last sections are short: at the very bottom, the last one is the one being read.
+    const onScroll = () => {
+      if (root.scrollTop + root.clientHeight < root.scrollHeight - 8) return;
+      const all = root.querySelectorAll("[data-section]");
+      const last = all[all.length - 1]?.getAttribute("data-section") as SectionId | null;
+      if (last) setCurrent(last);
+    };
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("scroll", onScroll);
+    };
   }, [query]);
 
   // Keep the highlighted chip in view on narrow screens.

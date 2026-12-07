@@ -216,7 +216,9 @@ export function ExpensesTab({ onEdit }: { onEdit: (draft: ExpenseDraft) => void 
             title={formatMonthYear(`${group.month}-01`, locale)}
             action={
               <span className="flex items-baseline gap-2">
-                <MonthDelta now={monthTotals.get(group.month) ?? 0} before={monthTotals.get(addMonthsISO(`${group.month}-01`, -1).slice(0, 7))} />
+                {group.month !== today.slice(0, 7) ? (
+                  <MonthDelta now={monthTotals.get(group.month) ?? 0} before={monthTotals.get(addMonthsISO(`${group.month}-01`, -1).slice(0, 7))} />
+                ) : null}
                 <span dir="ltr" className="font-mono text-sm font-bold">
                   {money(group.total)}
                 </span>

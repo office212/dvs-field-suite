@@ -1,12 +1,21 @@
-import { CalendarPlus, Copy, Download, Plus, RefreshCw, Repeat, Search } from "lucide-react";
+import { CalendarDays, CalendarPlus, Copy, Download, Plus, RefreshCw, Repeat, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { formatISODate, money, moneyShort, todayISO } from "@/lib/dvs/calc";
 import { registerCommands, type Command } from "@/lib/dvs/commands";
 import { download } from "@/lib/dvs/exporters";
+import { latestJobs } from "@/lib/dvs/book";
+import { buildClients, displayName } from "@/lib/dvs/crm";
 import {
+  churnStats,
   daysToRenew,
+  lifetimeValue,
+  mrrSeries,
+  needsReminder,
+  perVisit,
+  renewalStage,
+  tierMix,
   newPlan,
   nextVisit,
   planKpis,
@@ -21,6 +30,7 @@ import { copyText, whatsappUrl } from "@/lib/dvs/share";
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, tx, useTx } from "@/lib/dvs/tx";
 import type { PlanStatus, ServicePlan } from "@/lib/dvs/types";
+import { BarList, Sparkline } from "../charts";
 import { PlanSheet } from "../plans/PlanSheet";
 import { SCHEDULE_DAYS, ScheduleSheet } from "../plans/ScheduleSheet";
 import { statusLabel, statusTone, tierLabel } from "../plans/labels";
@@ -86,6 +96,7 @@ registerCommands((lang) => {
 });
 
 type Filter = "all" | PlanStatus;
+type Sort = "name" | "renewal" | "price";
 
 export function PlansScreen() {
   const L = useTx();
@@ -100,8 +111,28 @@ export function PlansScreen() {
   const focus = usePlansUi((s) => s.focus);
   const [filter, setFilter] = useState<Filter>("active");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>("name");
+  const archive = useDvs((s) => s.archive);
+  const clientNotes = useDvs((s) => s.clientNotes);
 
   const today = todayISO();
+  const series = useMemo(() => mrrSeries(plans, 12, today), [plans, today]);
+  const churn = useMemo(() => churnStats(plans, today), [plans, today]);
+  const mix = useMemo(() => tierMix(plans), [plans]);
+  const upcoming = useMemo(() => visitsInWindow(plans, appointments, 14, today), [plans, appointments, today]);
+  const toRemind = useMemo(() => plans.filter((plan) => needsReminder(plan, today)), [plans, today]);
+  const overdueAuto = useMemo(() => plans.filter((plan) => plan.status === "active" && plan.autoRenew && daysToRenew(plan, today) < 0), [plans, today]);
+  // Repeat clients (2+ visits) who aren't on a plan yet: the easiest plan sale there is.
+  const candidates = useMemo(() => {
+    const onPlan = new Set(plans.filter((p) => p.status !== "cancelled").map((p) => p.clientPhone.replace(/\D/g, "").slice(-10)).filter(Boolean));
+    const onPlanAddr = new Set(plans.filter((p) => p.status !== "cancelled").map((p) => p.clientAddress.trim().toLowerCase()).filter(Boolean));
+    return buildClients(latestJobs(archive), clientNotes, settings.reminderMonths || 12, today)
+      .filter((c) => c.visitCount >= 2 && !c.doNotContact)
+      .filter((c) => !c.phones.some((ph) => onPlan.has(ph.replace(/\D/g, "").slice(-10))) && !c.addresses.some((a) => onPlanAddr.has(a.trim().toLowerCase())))
+      .sort((a, b) => b.visitCount - a.visitCount || b.lifetimeValue - a.lifetimeValue)
+      .slice(0, 5);
+  }, [archive, clientNotes, plans, settings.reminderMonths, today]);
+
   const kpis = useMemo(() => planKpis(plans, today), [plans, today]);
   const renewals = useMemo(() => renewalsDue(plans, 30, today), [plans, today]);
   const toBook = useMemo(
@@ -110,12 +141,23 @@ export function PlansScreen() {
   );
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return sortByName(plans).filter(
+    const ordered =
+      sort === "renewal" ? [...plans].sort((a, b) => a.renewDate.localeCompare(b.renewDate)) : sort === "price" ? [...plans].sort((a, b) => b.price - a.price) : sortByName(plans);
+    return ordered.filter(
       (plan) =>
         (filter === "all" || plan.status === filter) &&
         (!q || [plan.clientName, plan.clientPhone, plan.clientAddress, plan.note].some((field) => field.toLowerCase().includes(q))),
     );
-  }, [plans, filter, query]);
+  }, [plans, filter, query, sort]);
+
+  const markReminded = (plan: ServicePlan) => upsert("plans", { ...plan, remindedAt: new Date().toISOString() });
+  const renewAll = () => {
+    const before = overdueAuto;
+    for (const plan of before) upsert("plans", renewed(plan));
+    toast.success(L("Renewed {n} auto-renew plans", "חודשו {n} תוכניות", { n: before.length }), {
+      action: { label: L("Undo", "בטל"), onClick: () => before.forEach((plan) => upsert("plans", plan)) },
+    });
+  };
 
   useEffect(() => {
     if (!focus) return;
@@ -197,7 +239,17 @@ export function PlansScreen() {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard label={L("Active plans", "תוכניות פעילות")} value={kpis.active} onClick={() => setFilter("active")} />
         <StatCard label={L("ARR", "הכנסה שנתית")} value={<span dir="ltr">{moneyShort(kpis.arr)}</span>} tone="accent" hint={L("per year", "לשנה")} />
-        <StatCard label={L("MRR", "הכנסה חודשית")} value={<span dir="ltr">{moneyShort(kpis.mrr)}</span>} hint={L("monthly equivalent", "ממוצע לחודש")} />
+        <StatCard
+          label={L("MRR", "הכנסה חודשית")}
+          value={<span dir="ltr">{moneyShort(kpis.mrr)}</span>}
+          hint={
+            series.some((p) => p.mrr > 0) ? (
+              <Sparkline values={series.map((p) => p.mrr)} title={L("MRR over the last 12 months: {a}", "הכנסה חודשית ב-12 החודשים האחרונים: {a}", { a: series.map((p) => moneyShort(p.mrr)).join(", ") })} />
+            ) : (
+              L("monthly equivalent", "ממוצע לחודש")
+            )
+          }
+        />
         <StatCard
           label={L("Renewals due", "חידושים")}
           value={kpis.renewals}
@@ -205,7 +257,13 @@ export function PlansScreen() {
           tone={kpis.renewals > 0 ? "warn" : "plain"}
           onClick={() => usePlansUi.getState().focusOn("renewals")}
         />
-        <StatCard label={L("Churned", "בוטלו")} value={kpis.churned} tone={kpis.churned > 0 ? "danger" : "plain"} onClick={() => setFilter("cancelled")} />
+        <StatCard
+          label={L("Churn (12 mo)", "נטישה (12 ח׳)")}
+          value={churn.rate === null ? "—" : `${Math.round(churn.rate * 100)}%`}
+          hint={churn.lost ? L("{n} lost · {a}/yr", "{n} עזבו · {a} לשנה", { n: churn.lost, a: moneyShort(churn.lostArr) }) : L("none lost", "אף אחד לא עזב")}
+          tone={churn.rate !== null && churn.rate > 0.15 ? "danger" : churn.lost > 0 ? "warn" : "ok"}
+          onClick={() => setFilter("cancelled")}
+        />
         <StatCard label={L("Average plan", "תוכנית ממוצעת")} value={<span dir="ltr">{money(kpis.avg)}</span>} hint={L("per year", "לשנה")} />
       </div>
 
@@ -225,13 +283,33 @@ export function PlansScreen() {
       </div>
 
       <div id="plans-renewals" className="scroll-mt-24">
-        <Section title={L("Renewals in the next 30 days", "חידושים ב-30 הימים הקרובים")} action={renewals.length ? <Badge tone="warn">{renewals.length}</Badge> : undefined}>
+        <Section
+          title={L("Renewals in the next 30 days", "חידושים ב-30 הימים הקרובים")}
+          action={
+            <span className="flex items-center gap-1.5">
+              {overdueAuto.length > 1 ? (
+                <Btn size="sm" tone="outline" onClick={renewAll}>
+                  <RefreshCw className="size-3.5" />
+                  {L("Renew {n} auto", "חדש {n} אוטומטיות", { n: overdueAuto.length })}
+                </Btn>
+              ) : null}
+              {renewals.length ? <Badge tone="warn">{renewals.length}</Badge> : null}
+            </span>
+          }
+        >
+          {toRemind.length ? (
+            <p className="mb-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+              {L("{n} clients are due a renewal reminder (30 days, 2 weeks and on the day).", "{n} לקוחות צריכים תזכורת חידוש (30 יום, שבועיים וביום עצמו).", { n: toRemind.length })}
+            </p>
+          ) : null}
           {renewals.length === 0 ? (
             <p className="text-sm text-muted">{L("Nothing up for renewal this month.", "אין חידושים החודש.")}</p>
           ) : (
             <ul className="divide-y divide-line">
               {renewals.map((plan) => {
                 const days = daysToRenew(plan, today);
+                const stage = renewalStage(plan, today);
+                const due = needsReminder(plan, today);
                 return (
                   <li key={plan.id} className="flex flex-wrap items-center gap-2 py-2.5">
                     <button type="button" className="min-w-0 flex-1 text-start" onClick={() => edit(plan, false)}>
@@ -247,6 +325,16 @@ export function PlansScreen() {
                         </span>
                         {plan.autoRenew ? ` · ${L("auto", "אוטומטי")}` : ""}
                       </span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-faint">
+                        {stage ? (
+                          <Badge tone={due ? "warn" : "plain"}>
+                            {stage === "due" ? L("Due-day reminder", "תזכורת ביום") : stage === "fortnight" ? L("2-week reminder", "תזכורת שבועיים") : L("30-day reminder", "תזכורת 30 יום")}
+                          </Badge>
+                        ) : null}
+                        {plan.remindedAt
+                          ? L("reminded {d}", "נשלחה תזכורת {d}", { d: formatISODate(plan.remindedAt.slice(0, 10), locale) })
+                          : L("not reminded yet", "עוד לא נשלחה תזכורת")}
+                      </span>
                     </button>
                     {plan.clientPhone ? (
                       <a
@@ -254,6 +342,7 @@ export function PlansScreen() {
                         href={whatsappUrl(plan.clientPhone, renewalMessage(plan, settings))}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() => markReminded(plan)}
                       >
                         <WhatsAppIcon className="size-4" />
                         <span className="hidden sm:inline">{L("Message", "הודעה")}</span>
@@ -271,10 +360,86 @@ export function PlansScreen() {
         </Section>
       </div>
 
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Section title={L("Plan visits, next 14 days", "ביקורי תוכנית, 14 ימים")} icon={<CalendarDays />}>
+          {upcoming.length === 0 ? (
+            <p className="text-sm text-muted">{L("No plan visits in the next two weeks.", "אין ביקורי תוכנית בשבועיים הקרובים.")}</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {upcoming.slice(0, 8).map((visit) => (
+                <li key={`${visit.plan.id}-${visit.date}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <button type="button" className="min-w-0 flex-1 truncate text-start font-semibold" onClick={() => edit(visit.plan, false)}>
+                    {visit.plan.clientName || visit.plan.clientPhone}
+                  </button>
+                  <span className="shrink-0 text-xs text-muted">{formatISODate(visit.date, locale)}</span>
+                  {visit.existing ? <Badge tone="ok">{L("Booked", "נקבע")}</Badge> : <Badge tone="warn">{L("Not booked", "לא נקבע")}</Badge>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+        <Section title={L("Plan revenue by tier", "הכנסה לפי מסלול")}>
+          {mix.length ? (
+            <BarList
+              title={L("Yearly plan revenue by tier", "הכנסה שנתית לפי מסלול")}
+              rows={mix.map((row) => ({
+                id: row.tier,
+                label: `${tierLabel(lang, row.tier)} · ${row.count}`,
+                value: row.arr,
+                display: moneyShort(row.arr),
+                hint: kpis.arr > 0 ? `${Math.round((row.arr / kpis.arr) * 100)}%` : undefined,
+              }))}
+            />
+          ) : (
+            <p className="text-sm text-muted">{L("No active plans.", "אין תוכניות פעילות.")}</p>
+          )}
+        </Section>
+      </div>
+
+      {candidates.length ? (
+        <Section title={L("Repeat clients without a plan", "לקוחות חוזרים בלי תוכנית")} icon={<Sparkles />}>
+          <ul className="divide-y divide-line">
+            {candidates.map((client) => (
+              <li key={client.key} className="flex items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{displayName(client, L("Client", "לקוח"))}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {L("{n} visits · {a} lifetime", "{n} ביקורים · {a} סה״כ", { n: client.visitCount, a: moneyShort(client.lifetimeValue) })}
+                  </span>
+                </span>
+                <Btn
+                  size="sm"
+                  tone="outline"
+                  onClick={() =>
+                    usePlansUi.getState().edit(
+                      newPlan("basic", { clientName: displayName(client, ""), clientPhone: client.phones[0] ?? "", clientAddress: client.addresses[0] ?? "" }),
+                      true,
+                    )
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  {L("Offer a plan", "הצע תוכנית")}
+                </Btn>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
       <div id="plans-list" className="scroll-mt-24 space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Segment label={L("Status", "סטטוס")} value={filter} options={filters} onChange={setFilter} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Segment<Sort>
+              label={L("Sort", "מיון")}
+              value={sort}
+              onChange={setSort}
+              options={[
+                { id: "name", label: L("Name", "שם") },
+                { id: "renewal", label: L("Renewal", "חידוש") },
+                { id: "price", label: L("Price", "מחיר") },
+              ]}
+            />
             <Btn onClick={() => void copyAll()} title={L("Copy plan summaries", "העתק סיכומי תוכניות")}>
               <Copy className="size-4" />
               <span className="hidden sm:inline">{L("Copy summary", "העתק סיכום")}</span>
@@ -339,7 +504,7 @@ function PlanRow({ plan, today, onOpen }: { plan: ServicePlan; today: string; on
         </span>
         {plan.clientAddress ? <span className="mt-0.5 block truncate text-sm text-muted">{plan.clientAddress}</span> : null}
         <span className="mt-1 block text-xs text-faint">
-          {L("{n}× a year", "{n} פעמים בשנה", { n: plan.visitsPerYear })}
+          {L("{n}× a year", "{n} פעמים בשנה", { n: plan.visitsPerYear })} (<span dir="ltr">{moneyShort(perVisit(plan))}</span> {L("/visit", "לביקור")})
           {next ? ` · ${L("next visit {date}", "ביקור הבא {date}", { date: formatISODate(next, locale) })}` : ""}
           {plan.status !== "cancelled" ? (
             <>
@@ -356,6 +521,9 @@ function PlanRow({ plan, today, onOpen }: { plan: ServicePlan; today: string; on
           {moneyShort(plan.price)}
         </span>
         <span className="block text-xs text-faint">{L("/ year", "לשנה")}</span>
+        <span className="block text-[10px] text-faint" title={L("Brought in so far", "הכנסה עד היום")}>
+          {L("LTV", "ערך")} <span dir="ltr">{moneyShort(lifetimeValue(plan, today))}</span>
+        </span>
       </span>
     </button>
   );

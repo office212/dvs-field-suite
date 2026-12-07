@@ -1,4 +1,4 @@
-import { CalendarPlus, FileSignature, Play, Trash2, TriangleAlert, XCircle } from "lucide-react";
+import { CalendarPlus, FileSignature, MessageSquareText, Play, Trash2, TriangleAlert, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -9,7 +9,9 @@ import {
   LEAD_STAGES,
   duplicateLead,
   followUpFor,
+  heatOf,
   knownClientFor,
+  leadScore,
   moveLead,
   phoneIndex,
   presetOf,
@@ -23,6 +25,7 @@ import { ConfirmSheet } from "./ConfirmSheet";
 import { NEED_PICKS, sourceLabel, stageLabel } from "./labels";
 import { useLeadActions } from "./actions";
 import { useLeadsUi } from "./state";
+import { prettyPhone } from "@/lib/dvs/scheduling";
 import { kindFromText } from "@/lib/dvs/proposals";
 import { startProposal } from "../proposals/state";
 
@@ -133,6 +136,7 @@ function LeadForm({ initial, isNew, onClose }: { initial: Lead; isNew: boolean; 
               autoComplete="off"
               className={cn(controlClass, "font-mono")}
               value={draft.phone}
+              onBlur={() => set({ phone: prettyPhone(draft.phone) })}
               onChange={(event) => set({ phone: event.target.value })}
             />
           </Field>
@@ -145,6 +149,23 @@ function LeadForm({ initial, isNew, onClose }: { initial: Lead; isNew: boolean; 
                 {known.name || L("no name", "ללא שם")} ·{" "}
                 {L("{n} visits, last {date}", "{n} ביקורים, אחרון {date}", { n: known.visits, date: formatISODate(known.lastDate, locale) })}
                 {known.address ? <span className="block text-muted">{known.address}</span> : null}
+                <span className="mt-1 flex flex-wrap gap-1.5">
+                  {known.address && known.address !== draft.address ? (
+                    <button type="button" className="min-h-9 rounded-md bg-surface px-2 text-xs font-bold text-fg" onClick={() => set({ address: known.address })}>
+                      {L("Use this address", "השתמש בכתובת")}
+                    </button>
+                  ) : null}
+                  {known.name && !draft.name.trim() ? (
+                    <button type="button" className="min-h-9 rounded-md bg-surface px-2 text-xs font-bold text-fg" onClick={() => set({ name: known.name })}>
+                      {L("Use the name", "השתמש בשם")}
+                    </button>
+                  ) : null}
+                  {draft.source !== "repeat" ? (
+                    <button type="button" className="min-h-9 rounded-md bg-surface px-2 text-xs font-bold text-fg" onClick={() => set({ source: "repeat" })}>
+                      {L("Mark as repeat client", "סמן כלקוח חוזר")}
+                    </button>
+                  ) : null}
+                </span>
               </p>
             </div>
           ) : null}
@@ -156,6 +177,9 @@ function LeadForm({ initial, isNew, onClose }: { initial: Lead; isNew: boolean; 
                   name: twin.name || twin.phone,
                   stage: stageLabel(lang, twin.status),
                 })}
+                <button type="button" className="ms-2 min-h-9 font-bold text-accent" onClick={() => useLeadsUi.getState().edit(twin, false)}>
+                  {L("Open it", "פתח")}
+                </button>
               </p>
             </div>
           ) : null}
@@ -173,6 +197,15 @@ function LeadForm({ initial, isNew, onClose }: { initial: Lead; isNew: boolean; 
               onChange={(source) => set({ source })}
             />
           </div>
+
+          <Field label={draft.source === "referral" ? L("Referred by", "הומלץ על ידי") : L("Source detail (optional)", "פרט מקור (לא חובה)")}>
+            <input
+              className={controlClass}
+              value={draft.sourceDetail ?? ""}
+              placeholder={draft.source === "referral" ? L("Neighbour, past client…", "שכן, לקוח קודם…") : L("Which ad, which listing…", "איזו מודעה, איזה דף…")}
+              onChange={(event) => set({ sourceDetail: event.target.value || undefined })}
+            />
+          </Field>
 
           <Field label={L("What they need", "מה צריך")}>
             <textarea className={cn(controlClass, "h-20 py-2")} value={draft.need} onChange={(event) => set({ need: event.target.value })} />
@@ -236,6 +269,29 @@ function LeadForm({ initial, isNew, onClose }: { initial: Lead; isNew: boolean; 
 
         {!isNew ? (
           <div className="mt-5 grid grid-cols-2 gap-2 border-t border-line pt-4">
+            <p className="col-span-2 text-xs text-muted">
+              {(() => {
+                const score = leadScore(draft, Boolean(known), today);
+                if (!score) return null;
+                const heat = heatOf(score);
+                return L("Lead score {n}/100 · {h}", "ציון ליד {n}/100 · {h}", {
+                  n: score,
+                  h: heat === "hot" ? L("hot", "חם") : heat === "warm" ? L("warm", "פושר") : L("cold", "קר"),
+                });
+              })()}
+            </p>
+            {draft.phone ? (
+              <Btn
+                className="col-span-2"
+                onClick={() => {
+                  const saved = save();
+                  if (saved) useLeadsUi.getState().setReplyFor(saved);
+                }}
+              >
+                <MessageSquareText className="size-4" />
+                {L("Quick reply", "תגובה מהירה")}
+              </Btn>
+            ) : null}
             <Btn
               onClick={() => {
                 const saved = save();

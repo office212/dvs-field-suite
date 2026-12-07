@@ -752,7 +752,8 @@ a,
 }
 .status-pill {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 0.5rem);
+  /* Just under the sticky header, so the header's buttons stay reachable. */
+  top: calc(env(safe-area-inset-top) + 4.5rem);
   left: 50%;
   transform: translate(-50%, 0);
   z-index: 45;

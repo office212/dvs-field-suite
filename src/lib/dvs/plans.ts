@@ -248,7 +248,7 @@ export function planSummary(plan: ServicePlan, settings: Settings, today = today
 export function plansCsv(plans: ServicePlan[], today = todayISO()) {
   const header = [
     "Client", "Phone", "Address", "Tier", "Status", "Price / year", "Visits / year", "Units",
-    "Start", "Renews", "Auto-renew", "Next visit", "Note",
+    "Start", "Renews", "Auto-renew", "Next visit", "Note", "Monthly value", "Per visit", "Cancelled on", "Last reminder",
   ];
   const rows = plans.map((plan) => [
     plan.clientName,
@@ -264,6 +264,157 @@ export function plansCsv(plans: ServicePlan[], today = todayISO()) {
     plan.autoRenew ? "yes" : "no",
     nextVisit(plan, today) ?? "",
     plan.note,
+    ((plan.price || 0) / 12).toFixed(2),
+    perVisit(plan).toFixed(2),
+    plan.cancelledAt?.slice(0, 10) ?? "",
+    plan.remindedAt?.slice(0, 10) ?? "",
   ]);
   return toCsv(header, rows);
+}
+
+/* ------------------------------------------------------------------ */
+/* Recurring revenue over time, churn, mix                             */
+/* ------------------------------------------------------------------ */
+
+function lastDayOf(monthIso: string) {
+  const [y, m] = monthIso.split("-").map(Number);
+  return isoFromDate(new Date(y, m, 0));
+}
+
+/** When a cancelled plan stopped: its cancel date, or (for older data) its renewal date. */
+export function endedOn(plan: ServicePlan) {
+  if (plan.status !== "cancelled") return null;
+  return plan.cancelledAt?.slice(0, 10) ?? plan.renewDate;
+}
+
+/** MRR at the end of each of the last `months` months, oldest first. Paused plans count while not cancelled. */
+export function mrrSeries(plans: ServicePlan[], months = 12, today = todayISO()) {
+  const out: { month: string; mrr: number; count: number }[] = [];
+  for (let i = months - 1; i >= 0; i -= 1) {
+    const monthStart = `${addMonthsISO(`${today.slice(0, 7)}-01`, -i).slice(0, 7)}-01`;
+    const end = i === 0 ? today : lastDayOf(monthStart);
+    let mrr = 0;
+    let count = 0;
+    for (const plan of plans) {
+      if (plan.startDate > end) continue;
+      const ended = endedOn(plan);
+      if (ended && ended <= end) continue;
+      if (plan.status === "paused" && i === 0) continue;
+      mrr += (plan.price || 0) / 12;
+      count += 1;
+    }
+    out.push({ month: monthStart.slice(0, 7), mrr: Math.round(mrr * 100) / 100, count });
+  }
+  return out;
+}
+
+/** Plans lost over the last 12 months against the plans you had at risk in that time. */
+export function churnStats(plans: ServicePlan[], today = todayISO()) {
+  const from = addMonthsISO(today, -12);
+  const lost = plans.filter((plan) => {
+    const ended = endedOn(plan);
+    return ended !== null && ended >= from && ended <= today;
+  });
+  const atRisk = plans.filter((plan) => plan.startDate <= today && (endedOn(plan) === null || (endedOn(plan) as string) >= from));
+  const lostArr = lost.reduce((sum, plan) => sum + (plan.price || 0), 0);
+  return {
+    lost: lost.length,
+    lostArr,
+    rate: atRisk.length ? lost.length / atRisk.length : null,
+    // Plans that came up for renewal in the year and stayed.
+    renewedRate: (() => {
+      const due = plans.filter((plan) => plan.startDate <= addMonthsISO(today, -12));
+      if (!due.length) return null;
+      return due.filter((plan) => plan.status !== "cancelled").length / due.length;
+    })(),
+  };
+}
+
+export function tierMix(plans: ServicePlan[]) {
+  return PLAN_TIERS.map((tier) => {
+    const list = plans.filter((plan) => plan.tier === tier && plan.status === "active");
+    return { tier, count: list.length, arr: list.reduce((sum, plan) => sum + (plan.price || 0), 0) };
+  }).filter((row) => row.count > 0);
+}
+
+/** Money a plan has brought in so far: one year's price per started term. */
+export function lifetimeValue(plan: ServicePlan, today = todayISO()) {
+  const end = endedOn(plan) ?? today;
+  const days = Math.max(0, daysBetweenISO(plan.startDate, end));
+  const terms = Math.max(1, Math.ceil(days / 365.25) || 1);
+  return terms * (plan.price || 0);
+}
+
+export function perVisit(plan: Pick<ServicePlan, "price" | "visitsPerYear">) {
+  return Math.round(((plan.price || 0) / Math.max(1, plan.visitsPerYear)) * 100) / 100;
+}
+
+/* ------------------------------------------------------------------ */
+/* Renewal reminders                                                   */
+/* ------------------------------------------------------------------ */
+
+/** Reminder rungs: a month out, two weeks out, and on or after the date. */
+export type RenewalStage = "month" | "fortnight" | "due";
+
+export function renewalStage(plan: ServicePlan, today = todayISO()): RenewalStage | null {
+  const days = daysToRenew(plan, today);
+  if (days > 30) return null;
+  return days <= 0 ? "due" : days <= 14 ? "fortnight" : "month";
+}
+
+/** True when this plan should get a reminder now: in a rung and none sent since entering it. */
+export function needsReminder(plan: ServicePlan, today = todayISO()) {
+  if (plan.status === "cancelled" || !plan.clientPhone) return false;
+  const stage = renewalStage(plan, today);
+  if (!stage) return false;
+  if (!plan.remindedAt) return true;
+  const sentDaysBefore = daysBetweenISO(plan.remindedAt.slice(0, 10), plan.renewDate);
+  const rungStart = stage === "due" ? 0 : stage === "fortnight" ? 14 : 30;
+  return sentDaysBefore > rungStart;
+}
+
+/* ------------------------------------------------------------------ */
+/* Printable plan card                                                 */
+/* ------------------------------------------------------------------ */
+
+const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+
+/** A wallet-size membership card (and a fridge copy) as a printable HTML page. */
+export function planCardHtml(plan: ServicePlan, settings: Settings, today = todayISO()) {
+  const biz = settings.businessName || "Dryer Vent Services";
+  const next = nextVisit(plan, today);
+  const visits = planVisits(plan, today, addMonthsISO(today, 12)).slice(0, 6);
+  const rows = [
+    ["Member", plan.clientName || "-"],
+    plan.clientAddress ? ["Address", plan.clientAddress] : null,
+    ["Plan", `${TIER_NAME[plan.tier].en}${plan.tier === "landlord" ? ` · ${plan.units} units` : ""}`],
+    ["Covers", TIER_COVERS[plan.tier].en],
+    ["Visits", `${plan.visitsPerYear} per year`],
+    ["Valid", `${formatISODate(plan.startDate, "en-US")} – ${formatISODate(plan.renewDate, "en-US")}${plan.autoRenew ? " (auto-renews)" : ""}`],
+    next ? ["Next visit", formatISODate(next, "en-US")] : null,
+  ].filter(Boolean) as [string, string][];
+  const card = `
+  <div class="card">
+    <div class="top"><div class="biz">${esc(biz)}</div><div class="tier">${esc(TIER_NAME[plan.tier].en)} member</div></div>
+    <table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
+    <div class="foot">${esc([settings.phone, settings.site].filter(Boolean).join(" · "))}${settings.licenseNo ? ` · Lic. ${esc(settings.licenseNo)}` : ""}</div>
+  </div>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(biz)} plan card – ${esc(plan.clientName)}</title>
+<style>
+  :root { --navy:#13294b; --orange:#e8742a; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color:#111; margin:24px; }
+  .card { width: 3.375in; min-height: 2.125in; border-radius: 12px; overflow: hidden; border: 1px solid #ccd; box-sizing: border-box; margin-bottom: 24px; break-inside: avoid; }
+  .top { background: var(--navy); color: #fff; padding: 8px 12px; display:flex; justify-content:space-between; align-items:center; border-bottom: 4px solid var(--orange); }
+  .biz { font-weight: 800; font-size: 13px; } .tier { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: #ffd5b8; }
+  table { border-collapse: collapse; margin: 6px 12px; font-size: 9.5px; } th { text-align:left; color:#667; font-weight:600; padding:1px 8px 1px 0; vertical-align:top; white-space:nowrap; } td { padding:1px 0; }
+  .foot { font-size: 9px; color: #445; padding: 4px 12px 8px; }
+  .big { width: auto; max-width: 6.5in; } .big .biz { font-size: 20px; } .big .tier { font-size: 13px; } .big table { font-size: 14px; margin: 12px 16px; } .big .foot { font-size: 12px; padding: 8px 16px 14px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; } ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  @media print { body { margin: 0.4in; } button { display:none; } }
+</style></head><body>
+<button onclick="print()" style="margin-bottom:16px;padding:8px 14px;font-weight:700">Print</button>
+${card}
+<div class="card big">${card.replace('<div class="card">', "<div>").replace(/<\/div>\s*$/, "")}</div>
+${visits.length ? `<h2>Upcoming visits</h2><ul>${visits.map((d) => `<li>${esc(formatISODate(d, "en-US"))}</li>`).join("")}</ul>` : ""}
+</body></html>`;
 }

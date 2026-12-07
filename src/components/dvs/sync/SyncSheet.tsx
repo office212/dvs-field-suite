@@ -125,6 +125,13 @@ function Home() {
   const pickFile = useSyncUi((state) => state.pickFile);
   const setView = useSyncUi((state) => state.setView);
   const input = useRef<HTMLInputElement>(null);
+  // Clearing the log is a two-tap: the first tap arms it for 4 seconds.
+  const [armClear, setArmClear] = useState(false);
+  useEffect(() => {
+    if (!armClear) return;
+    const id = setTimeout(() => setArmClear(false), 4000);
+    return () => clearTimeout(id);
+  }, [armClear]);
 
   useEffect(() => {
     if (!pickFile) return;
@@ -158,7 +165,7 @@ function Home() {
             type="button"
             onClick={() => setView(tile.id)}
             className={cn(
-              "flex min-h-28 flex-col items-start gap-2 rounded-xl border p-4 text-start transition-colors",
+              "press flex min-h-28 flex-col items-start gap-2 rounded-xl border p-4 text-start transition-colors",
               i === 0 ? "border-accent bg-accent-soft" : "border-line bg-surface-2 hover:border-accent",
             )}
           >
@@ -201,8 +208,16 @@ function Home() {
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-xs font-bold tracking-widest text-muted uppercase">{L("Sync log", "יומן סנכרון")}</h3>
           {log.length ? (
-            <button type="button" className="text-xs font-bold text-muted hover:text-fg" onClick={clearLog}>
-              {L("Clear", "ניקוי")}
+            <button
+              type="button"
+              className={cn("min-h-9 rounded-md px-2 text-xs font-bold", armClear ? "bg-danger-soft text-danger" : "text-muted hover:text-fg")}
+              onClick={() => {
+                if (!armClear) return setArmClear(true);
+                setArmClear(false);
+                clearLog();
+              }}
+            >
+              {armClear ? L("Tap again to clear", "הקישו שוב לניקוי") : L("Clear", "ניקוי")}
             </button>
           ) : null}
         </div>

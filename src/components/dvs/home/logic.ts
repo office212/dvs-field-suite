@@ -305,7 +305,12 @@ export function endOfDayText(e: ReturnType<typeof endOfDay>, settings: Settings,
     e.tomorrowAppts.length
       ? L("Tomorrow: {n} booked, first at {t} ({name})", "מחר: {n} תורים, הראשון ב-{t} ({name})", {
           n: e.tomorrowAppts.length,
-          t: e.tomorrowAppts[0].time,
+          t: (() => {
+            const [h, m] = e.tomorrowAppts[0].time.split(":").map(Number);
+            const d = new Date();
+            d.setHours(h || 0, m || 0, 0, 0);
+            return d.toLocaleTimeString(lang === "he" ? "he-IL" : "en-US", { hour: "numeric", minute: "2-digit" });
+          })(),
           name: e.tomorrowAppts[0].clientName || "?",
         })
       : L("Tomorrow: nothing booked yet", "מחר: עוד אין תורים"),
