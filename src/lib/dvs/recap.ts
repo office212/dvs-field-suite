@@ -202,7 +202,7 @@ export function buildRecap(input: RecapInput, period: RecapPeriod, lang: UiLang,
   const periodArchive = input.archive.filter((entry) => inPeriod(entry.job.serviceDate));
   const badges = achievements(periodArchive);
   stats.achievements = badges.filter((badge) => badge.earned);
-  stats.nextBadge = badges.filter((badge) => !badge.earned && badge.progress >= 0.4).sort((a, b) => b.progress - a.progress)[0] ?? null;
+  stats.nextBadge = badges.filter((badge) => !badge.maxed && badge.progress >= 0.4).sort((a, b) => b.progress - a.progress)[0] ?? null;
   return stats;
 }
 

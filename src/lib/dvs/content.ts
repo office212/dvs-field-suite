@@ -80,7 +80,7 @@ export const DRYERS: { id: string; name: Localized }[] = [
     id: "gas",
     name: {
       en: "Gas dryer (CO and fire critical)",
-      es: "Secadora a gas (CO y fuego)",
+      es: "Secadora a gas (riesgo de CO e incendio)",
       he: "מייבש גז (CO ואש)",
     },
   },
@@ -123,7 +123,7 @@ export const HAZARDS: { id: string; name: Localized }[] = [
     id: "h3",
     name: {
       en: "Non-compliant foil or vinyl flex hose",
-      es: "Manguera flexible de foil o vinilo no permitida",
+      es: "Manguera flexible de aluminio o vinilo no permitida",
       he: "צינור גמיש מאלומיניום דק או ויניל — לא תקני",
     },
   },
@@ -131,7 +131,7 @@ export const HAZARDS: { id: string; name: Localized }[] = [
     id: "h4",
     name: {
       en: "Stuck or clogged exterior damper",
-      es: "Compuerta exterior atascada o tapada",
+      es: "Tapa exterior trabada u obstruida",
       he: "מדף חיצוני תקוע או סתום",
     },
   },
@@ -139,7 +139,7 @@ export const HAZARDS: { id: string; name: Localized }[] = [
     id: "h5",
     name: {
       en: "Bird screen or mesh trapping lint",
-      es: "Malla contra pájaros atrapando pelusa",
+      es: "Rejilla antipájaros que retiene pelusa",
       he: "רשת ציפורים שלוכדת מוך",
     },
   },
@@ -147,7 +147,7 @@ export const HAZARDS: { id: string; name: Localized }[] = [
     id: "h6",
     name: {
       en: "Unsealed wall penetration (draft and pests)",
-      es: "Paso de pared sin sellar (corriente y plagas)",
+      es: "Paso por la pared sin sellar (corrientes de aire y plagas)",
       he: "חדירת קיר לא אטומה (רוח ומזיקים)",
     },
   },
@@ -163,7 +163,7 @@ export const HAZARDS: { id: string; name: Localized }[] = [
     id: "h8",
     name: {
       en: "Bird or rodent nest blockage",
-      es: "Bloqueo por nido de ave o roedor",
+      es: "Obstrucción por nido de pájaro o roedor",
       he: "חסימה מקן ציפור או מכרסם",
     },
   },
@@ -182,7 +182,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a1",
     name: {
       en: "35 ft rotary brush and high-CFM vacuum extraction",
-      es: "Cepillo rotativo de 35 ft y extracción al vacío de alto CFM",
+      es: "Cepillado rotativo de 35 pies y aspiración de alto caudal",
       he: "מברשת סיבובית 35 רגל ושאיבה בעוצמה גבוהה",
     },
   },
@@ -190,7 +190,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a2",
     name: {
       en: "Turbo-jet blower high-velocity line purge",
-      es: "Purga de alta velocidad con soplador turbo",
+      es: "Soplado a alta velocidad con turbina",
       he: "ניקוי בלחץ עם מפוח טורבו",
     },
   },
@@ -198,7 +198,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a3",
     name: {
       en: "Upgraded to 4 in UL-2158A semi-rigid aluminum transition",
-      es: "Actualización a transición de aluminio semirrígido 4 in UL-2158A",
+      es: "Cambio a conexión de aluminio semirrígido de 4 pulg. (UL-2158A)",
       he: "שדרוג לצינור אלומיניום חצי קשיח 4 אינץ' UL-2158A",
     },
   },
@@ -206,7 +206,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a4",
     name: {
       en: "Sealed wall penetration with fireblock and copper mesh",
-      es: "Paso de pared sellado con cortafuego y malla de cobre",
+      es: "Paso por la pared sellado con material cortafuego y malla de cobre",
       he: "איטום חדירת הקיר בקצף חסין אש ורשת נחושת",
     },
   },
@@ -222,7 +222,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a6",
     name: {
       en: "Serviced or replaced the exterior weather hood",
-      es: "Servicio o reemplazo de la capota exterior",
+      es: "Mantenimiento o cambio de la salida exterior",
       he: "טיפול או החלפה של המכסה החיצוני",
     },
   },
@@ -230,7 +230,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a7",
     name: {
       en: "Verified gas connection and exhaust backpressure",
-      es: "Conexión de gas y contrapresión de escape verificadas",
+      es: "Conexión de gas y contrapresión del escape revisadas",
       he: "נבדקו חיבור הגז ולחץ נגדי בפליטה",
     },
   },
@@ -238,7 +238,7 @@ export const ACTIONS: { id: string; name: Localized }[] = [
     id: "a8",
     name: {
       en: "Freed and tested the exterior damper",
-      es: "Compuerta exterior liberada y probada",
+      es: "Tapa exterior destrabada y probada",
       he: "המדף החיצוני שוחרר ונבדק",
     },
   },
@@ -308,7 +308,7 @@ export const CATALOG: CatalogItem[] = [
     group: "addon",
     name: {
       en: "UL-2158A 4 in semi-rigid aluminum transition",
-      es: "Transición de aluminio semirrígido 4 in UL-2158A",
+      es: "Conexión de aluminio semirrígido de 4 pulg. (UL-2158A)",
       he: "צינור אלומיניום חצי קשיח 4 אינץ' UL-2158A",
     },
   },
@@ -318,7 +318,7 @@ export const CATALOG: CatalogItem[] = [
     group: "addon",
     name: {
       en: "Fireblock foam and copper mesh wall seal",
-      es: "Sellado cortafuego y malla de cobre",
+      es: "Sellado cortafuego con malla de cobre",
       he: "איטום קיר בקצף חסין אש ורשת נחושת",
     },
   },
@@ -328,7 +328,7 @@ export const CATALOG: CatalogItem[] = [
     group: "addon",
     name: {
       en: "Exterior vent hood / pest guard",
-      es: "Capota exterior / guarda contra plagas",
+      es: "Salida exterior con protección contra plagas",
       he: "מכסה חיצוני / מגן מזיקים",
     },
   },
@@ -338,7 +338,7 @@ export const CATALOG: CatalogItem[] = [
     group: "addon",
     name: {
       en: "Bird nest extraction and sanitizing",
-      es: "Extracción de nido y sanitización",
+      es: "Retiro de nido y desinfección",
       he: "הוצאת קן וחיטוי תעלה",
     },
   },
@@ -358,7 +358,7 @@ export const CATALOG: CatalogItem[] = [
     group: "addon",
     name: {
       en: "After-hours / emergency dispatch",
-      es: "Recargo de emergencia / fuera de horario",
+      es: "Recargo por emergencia o fuera de horario",
       he: "תוספת חירום / אחרי שעות",
     },
   },
