@@ -527,7 +527,7 @@ function TodayAppointments({ list, nextId }: { list: Appointment[]; nextId: stri
             const firstName = appt.clientName.trim().split(/\s+/)[0] || "there";
             return (
               <li key={appt.id} className={cn("flex flex-wrap items-center gap-3 py-2.5", appt.id === nextId && "rounded-lg bg-accent-soft/50 px-2")}>
-                <span className={cn("tabular w-16 shrink-0 font-mono text-sm font-bold", finished && "text-faint line-through")}>{formatTime(appt.time, lang)}</span>
+                <span className={cn("tabular min-w-16 shrink-0 font-mono text-sm font-bold whitespace-nowrap", finished && "text-faint line-through")}>{formatTime(appt.time, lang)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{appt.clientName || L("Unnamed client", "לקוח ללא שם")}</p>
                   <p className="truncate text-xs text-muted">{appt.clientAddress}</p>
