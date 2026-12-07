@@ -246,6 +246,7 @@ export function ProposalPaper({
   const all = proposal.options.map((option) => ({ option, totals: optionTotals(option, proposal.taxPct, proposal.depositPct) }));
   const shownTotals = options.map((option) => optionTotals(option, proposal.taxPct, proposal.depositPct));
   const priciest = Math.max(0, ...shownTotals.map((x) => x.total));
+  const recTotal = all.find((x) => x.option.id === rec?.id)?.totals.total;
   const payFor = accepted ? all.find((x) => x.option.id === accepted) : options.length === 1 ? all.find((x) => x.option.id === options[0].id) : null;
 
   return (
@@ -405,8 +406,8 @@ export function ProposalPaper({
         <Block title={t.financing}>
           <p>
             {t.financingBody
-              .replace("{monthly}", money(Math.ceil((payFor?.totals.total ?? priciest) / 12)))
-              .replace("{total}", money(payFor?.totals.total ?? priciest))}
+              .replace("{monthly}", money(Math.ceil((payFor?.totals.total ?? recTotal ?? priciest) / 12)))
+              .replace("{total}", money(payFor?.totals.total ?? recTotal ?? priciest))}
           </p>
         </Block>
       ) : null}
