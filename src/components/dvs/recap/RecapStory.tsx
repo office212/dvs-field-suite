@@ -335,7 +335,7 @@ function RecapStory() {
             ) : (
               <div className="flex w-full items-center justify-between">
                 <span className="text-xs font-semibold" style={{ color: ink.soft }}>
-                  {held ? L("Paused", "מושהה") : L("Hold to pause", "החזיקו להשהיה")}
+                  {reduced ? L("Tap to continue", "הקישו להמשך") : held ? L("Paused", "מושהה") : L("Hold to pause", "החזיקו להשהיה")}
                 </span>
                 <button
                   type="button"
@@ -640,7 +640,6 @@ export function RecapBanner() {
   return (
     <div className="relative overflow-hidden rounded-2xl text-[#FDF8F0] shadow-md" style={{ background: "linear-gradient(120deg, #1B365D 0%, #23497A 55%, #C2570B 140%)" }}>
       <style>{RECAP_CSS}</style>
-      <RecapOverlay />{/* TEMP-TEST */}
       <div className="rc-motion pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute -top-16 size-48 rounded-full blur-2xl" style={{ insetInlineEnd: -40, background: "rgba(194,87,11,.55)", animation: "rc-drift 7s ease-in-out infinite" }} />
         <div className="absolute top-1/2 size-56 -translate-y-1/2 rounded-full border-2 border-[#FDF8F0]/25" style={{ insetInlineEnd: -70, animation: "rc-ring 5s ease-out infinite" }} />

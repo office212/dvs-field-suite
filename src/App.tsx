@@ -1,3 +1,4 @@
+import { RecapOverlay } from "@/components/dvs/recap";
 import { RouteSheets } from "@/components/dvs/route";
 import { VoiceDock } from "@/components/dvs/voice";
 import { DiagramPanel } from "@/components/dvs/diagram/DiagramPanel";
@@ -710,6 +711,7 @@ export default function App() {
       <PaymentSheets />
       <VoiceDock />
       <RouteSheets />
+      <RecapOverlay />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />
