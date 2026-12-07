@@ -22,6 +22,7 @@ import { saveWithToast } from "@/lib/dvs/actions";
 import "@/lib/dvs/demo";
 import { cn } from "@/lib/cn";
 import { AirPanel, DispatchPanel, EvidencePanel, IntakePanel, JobsOverlay, QuotePanel, WorkPanel } from "@/components/dvs/panels";
+import { SafetyChecklist } from "@/components/dvs/Checklist";
 import { CommandPalette } from "@/components/dvs/CommandPalette";
 import { ShortcutsSheet, useShortcuts } from "@/components/dvs/shortcuts";
 import { BOTTOM, DESTINATIONS, isStep, STEPS } from "@/components/dvs/nav";
@@ -33,6 +34,8 @@ import { MoneyScreen } from "@/components/dvs/screens/Money";
 import { ToolsScreen } from "@/components/dvs/screens/Tools";
 import { StockScreen } from "@/components/dvs/screens/Stock";
 import { SettingsOverlay } from "@/components/dvs/screens/Settings";
+import { LeadsScreen } from "@/components/dvs/screens/Leads";
+import { PlansScreen } from "@/components/dvs/screens/Plans";
 import { Sheet } from "@/components/dvs/ui";
 import { clockMinutes, formatDuration, isClockRunning, money, readiness, totals } from "@/lib/dvs/calc";
 import { t } from "@/lib/dvs/i18n";
@@ -225,6 +228,10 @@ function ScreenBody({ screen }: { screen: Screen }) {
       return <ToolsScreen />;
     case "stock":
       return <StockScreen />;
+    case "leads":
+      return <LeadsScreen />;
+    case "plans":
+      return <PlansScreen />;
     case "intake":
       return <IntakePanel />;
     case "air":
@@ -232,6 +239,7 @@ function ScreenBody({ screen }: { screen: Screen }) {
     case "work":
       return (
         <>
+          <SafetyChecklist />
           <WorkPanel />
           <EvidencePanel />
         </>

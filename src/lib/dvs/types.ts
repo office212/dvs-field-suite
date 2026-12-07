@@ -8,7 +8,7 @@ export type ReportLang = "en" | "es" | "he";
 /** The five steps of a visit, in field order. */
 export type JobStep = "intake" | "air" | "work" | "quote" | "send";
 /** Every top-level screen of the app. */
-export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights";
+export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights" | "leads" | "plans";
 export type FlowBand = "critical" | "poor" | "marginal" | "good" | "excellent";
 
 export type Localized = { en: string; es: string; he: string };
@@ -65,6 +65,12 @@ export type Job = {
   reviewAskedAt: string | null;
   apptId: string | null;
   tip: number;
+  /* v5 */
+  /** Ids of the pre-job safety items the tech ticked on this visit. */
+  checklist: string[];
+  /** Short timestamped history of what happened on the job. */
+  log: { at: string; text: string }[];
+  leadId: string | null;
 };
 
 export type SavedJob = {
@@ -96,6 +102,13 @@ export type Settings = {
   customCatalog: CustomCatalogItem[];
   dayStart: string;
   slotMinutes: number;
+  /* v5 */
+  lastBackupAt: string | null;
+  backupEveryDays: number;
+  onboarded: boolean;
+  notifyAppts: boolean;
+  /** Pre-job safety checklist, editable in Setup. */
+  safetyItems: { id: string; text: string }[];
 };
 
 /* ------------------------------------------------------------------ */
@@ -182,3 +195,48 @@ export type ClientNote = {
 };
 
 export type Accent = "orange" | "blue" | "green" | "violet" | "red" | "teal";
+
+/* ------------------------------------------------------------------ */
+/* v5: plans, leads                                                    */
+/* ------------------------------------------------------------------ */
+
+export type PlanTier = "basic" | "plus" | "landlord";
+export type PlanStatus = "active" | "paused" | "cancelled";
+
+/** A maintenance plan: the client pays per year, visits are scheduled ahead. */
+export type ServicePlan = {
+  id: string;
+  clientName: string;
+  clientPhone: string;
+  clientAddress: string;
+  tier: PlanTier;
+  /** Price per year for the whole plan. */
+  price: number;
+  visitsPerYear: number;
+  /** Dryers / units covered (landlord plans cover a building). */
+  units: number;
+  startDate: string;
+  renewDate: string;
+  status: PlanStatus;
+  autoRenew: boolean;
+  note: string;
+  createdAt: string;
+};
+
+export type LeadSource = "call" | "google" | "referral" | "yelp" | "thumbtack" | "facebook" | "repeat" | "other";
+export type LeadStatus = "new" | "contacted" | "quoted" | "won" | "lost";
+
+export type Lead = {
+  id: string;
+  createdAt: string;
+  name: string;
+  phone: string;
+  address: string;
+  source: LeadSource;
+  need: string;
+  status: LeadStatus;
+  followUpOn: string | null;
+  value: number;
+  note: string;
+  jobId: string | null;
+};

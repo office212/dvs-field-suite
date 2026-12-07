@@ -4,6 +4,8 @@ import { isCleanId, SUGGEST_FOR_HAZARD, syncCatalog, TIER_FOR_TERMINATION } from
 import { clampReading, fromCfm, sequentialJobId, todayISO, toCfm, uid, unitStep } from "./calc";
 import { idbStorage } from "./idb";
 import type {
+  Lead,
+  ServicePlan,
   Appointment,
   ClientNote,
   DocKind,
@@ -47,6 +49,19 @@ export const DEFAULT_SETTINGS: Settings = {
   customCatalog: [],
   dayStart: "08:00",
   slotMinutes: 60,
+  lastBackupAt: null,
+  backupEveryDays: 7,
+  onboarded: false,
+  notifyAppts: false,
+  safetyItems: [
+    { id: "sf-gas", text: "Gas valve located and dryer gas shut off before moving it" },
+    { id: "sf-power", text: "Dryer unplugged / breaker off" },
+    { id: "sf-drop", text: "Drop cloth down, floor and walls protected" },
+    { id: "sf-ladder", text: "Ladder footed at 4:1, extends 3 ft past the roof edge" },
+    { id: "sf-hood", text: "Exterior hood checked for nests before brushing" },
+    { id: "sf-co", text: "CO meter on for gas appliances" },
+    { id: "sf-test", text: "Dryer reconnected, gas leak-tested, test cycle run" },
+  ],
 };
 
 export const DEFAULT_TEMPLATES: MessageTemplate[] = [
@@ -128,6 +143,9 @@ const JOB_DEFAULTS: Omit<Job, "id" | "createdAt"> = {
   reviewAskedAt: null,
   apptId: null,
   tip: 0,
+  checklist: [],
+  log: [],
+  leadId: null,
 };
 
 /**
@@ -155,6 +173,8 @@ export function withDefaults(job: Job): Job {
     clock: Array.isArray(merged.clock) ? merged.clock : [],
     tags: Array.isArray(merged.tags) ? merged.tags : [],
     traverse: Array.isArray(merged.traverse) ? merged.traverse : [],
+    checklist: Array.isArray(merged.checklist) ? merged.checklist : [],
+    log: Array.isArray(merged.log) ? merged.log : [],
     // Jobs from v3 and earlier never had a stage: a saved, paid one is closed.
     stage: job.stage ?? (job.payStatus === "paid" ? "closed" : job.payStatus === "estimate" ? "lead" : "done"),
   };
@@ -182,8 +202,10 @@ type VentPhotoKey = "photoBefore" | "photoAfter";
 type MeterPhotoKey = "meterBefore" | "meterAfter";
 
 /** Collections that share the generic upsert/remove helpers. */
-export type CollectionKey = "appointments" | "expenses" | "stock" | "templates";
+export type CollectionKey = "appointments" | "expenses" | "stock" | "templates" | "plans" | "leads";
 type CollectionItem = {
+  plans: ServicePlan;
+  leads: Lead;
   appointments: Appointment;
   expenses: Expense;
   stock: StockItem;
@@ -208,6 +230,8 @@ type DvsState = {
   templates: MessageTemplate[];
   clientNotes: ClientNote[];
   pinnedTools: string[];
+  plans: ServicePlan[];
+  leads: Lead[];
   /** Undo history for the job on screen. Not persisted. */
   past: Job[];
   future: Job[];
@@ -261,6 +285,9 @@ type DvsState = {
   adjustStock: (id: string, delta: number) => void;
   setClientNote: (key: string, partial: Partial<Omit<ClientNote, "key">>) => void;
   togglePinnedTool: (id: string) => void;
+  toggleChecklist: (id: string) => void;
+  logEvent: (text: string) => void;
+  jobFromLead: (leadId: string) => void;
   undo: () => void;
   redo: () => void;
 };
@@ -284,6 +311,8 @@ type PersistedState = {
   templates: MessageTemplate[];
   clientNotes: ClientNote[];
   pinnedTools: string[];
+  plans: ServicePlan[];
+  leads: Lead[];
   screen: Screen;
 };
 
@@ -324,6 +353,8 @@ export const useDvs = create<DvsState>()(
       templates: DEFAULT_TEMPLATES,
       clientNotes: [],
       pinnedTools: ["ded", "convert", "energy"],
+      plans: [],
+      leads: [],
       past: [],
       future: [],
       setHydrated: (hydrated) => set({ hydrated }),
@@ -698,6 +729,41 @@ export const useDvs = create<DvsState>()(
         const pins = get().pinnedTools;
         set({ pinnedTools: pins.includes(id) ? pins.filter((item) => item !== id) : [...pins, id] });
       },
+      toggleChecklist: (id) => {
+        const job = get().job;
+        const checklist = job.checklist.includes(id) ? job.checklist.filter((item) => item !== id) : [...job.checklist, id];
+        set({ job: { ...job, checklist } });
+      },
+      logEvent: (text) => {
+        const job = get().job;
+        set({ job: { ...job, log: [...job.log, { at: new Date().toISOString(), text }].slice(-80) } });
+      },
+      jobFromLead: (leadId) => {
+        const state = get();
+        const lead = state.leads.find((item) => item.id === leadId);
+        if (!lead) return;
+        const counter = state.counter + 1;
+        const job: Job = {
+          ...freshJob(sequentialJobId(counter)),
+          clientName: lead.name,
+          clientPhone: lead.phone,
+          clientAddress: lead.address,
+          notes: lead.need,
+          leadId: lead.id,
+          stage: "lead",
+          taxRate: Math.max(0, state.settings.defaultTax || 0),
+        };
+        set({
+          counter,
+          job,
+          leads: state.leads.map((item) => (item.id === leadId ? { ...item, jobId: job.id, status: item.status === "new" ? "contacted" : item.status } : item)),
+          screen: "intake",
+          overlay: null,
+          confirm: null,
+          past: [],
+          future: [],
+        });
+      },
       undo: () => {
         const { past, job, future } = get();
         const previous = past[past.length - 1];
@@ -719,9 +785,10 @@ export const useDvs = create<DvsState>()(
       name: "dvs-field-command-v1",
       skipHydration: true,
       // v3: vent photos became arrays.
+      // v5: maintenance plans, leads, safety checklist, job log.
       // v4: business layer (schedule, expenses, stock, templates, client notes)
       //     plus new job fields; migrate fills every gap with defaults.
-      version: 4,
+      version: 5,
       partialize: (state): PersistedState => ({
         job: state.job,
         archive: state.archive,
@@ -734,6 +801,8 @@ export const useDvs = create<DvsState>()(
         templates: state.templates,
         clientNotes: state.clientNotes,
         pinnedTools: state.pinnedTools,
+        plans: state.plans,
+        leads: state.leads,
         screen: state.screen,
       }),
       migrate: (persisted) => {
@@ -754,6 +823,8 @@ export const useDvs = create<DvsState>()(
           templates: state.templates ?? DEFAULT_TEMPLATES,
           clientNotes: state.clientNotes ?? [],
           pinnedTools: state.pinnedTools ?? ["ded", "convert", "energy"],
+          plans: state.plans ?? [],
+          leads: state.leads ?? [],
           screen: state.screen ?? "home",
         };
       },
@@ -808,7 +879,7 @@ export function exportBackup(): string {
   return JSON.stringify(
     {
       app: "dvs-field-suite",
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
       settings: state.settings,
       counter: state.counter,
@@ -818,6 +889,8 @@ export function exportBackup(): string {
       stock: state.stock,
       templates: state.templates,
       clientNotes: state.clientNotes,
+      plans: state.plans,
+      leads: state.leads,
     },
     null,
     2,
@@ -842,6 +915,8 @@ export function importBackup(json: string): number {
     stock?: StockItem[];
     templates?: MessageTemplate[];
     clientNotes?: ClientNote[];
+    plans?: ServicePlan[];
+    leads?: Lead[];
   };
   if (!data || !Array.isArray(data.archive)) throw new Error("invalid backup");
   const state = useDvs.getState();
@@ -863,6 +938,8 @@ export function importBackup(json: string): number {
     expenses: mergeById(state.expenses, data.expenses),
     stock: mergeById(state.stock, data.stock),
     templates: mergeById(state.templates, data.templates),
+    plans: mergeById(state.plans, data.plans),
+    leads: mergeById(state.leads, data.leads),
     clientNotes: [...notes.filter((item) => item && !noteKeys.has(item.key)), ...state.clientNotes],
   });
   return incoming.length;
