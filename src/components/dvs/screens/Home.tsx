@@ -1,3 +1,4 @@
+import { DayMapCard } from "@/components/dvs/route";
 import { OnMyWay } from "../home/OnMyWay";
 import {
   AlertTriangle,
@@ -891,6 +892,7 @@ export function HomeScreen() {
         <>
           {next ? <NextUp appt={next} now={now} /> : null}
           <TodayAppointments list={todays} nextId={next?.id ?? null} />
+          {todays.length > 0 ? <DayMapCard /> : null}
           {overdueAppts > 0 ? <OverdueAppointments count={overdueAppts} /> : null}
           <TodaysBook now={now} />
           <LowStock />

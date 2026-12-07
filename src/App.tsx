@@ -1,3 +1,4 @@
+import { RouteSheets } from "@/components/dvs/route";
 import { VoiceDock } from "@/components/dvs/voice";
 import { DiagramPanel } from "@/components/dvs/diagram/DiagramPanel";
 import { startBackStack } from "@/lib/dvs/backstack";
@@ -708,6 +709,7 @@ export default function App() {
       <SyncSheet />
       <PaymentSheets />
       <VoiceDock />
+      <RouteSheets />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />

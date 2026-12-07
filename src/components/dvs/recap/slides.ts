@@ -216,7 +216,7 @@ export function buildSlides(stats: RecapStats, lang: UiLang, business: string): 
     const m = stats.money;
     const facts: Fact[] = [{ label: L("Average ticket", "ממוצע לעבודה"), value: usd(m.avgTicket) }];
     if (m.bestMonth) facts.push({ label: L("Best month", "החודש הכי חזק"), value: `${monthName(m.bestMonth.key, lang)} · ${usd(m.bestMonth.revenue)}` });
-    if (m.tips > 0) facts.push({ label: L("Tips", "טיפים"), value: L("{amount} from {n} people", "{amount} מ-{n} אנשים", { amount: usd(m.tips), n: m.tippedJobs }) });
+    if (m.tips > 0) facts.push({ label: L("Tips", "טיפים"), value: L("{amount} from {n} people", "מ-{n} לקוחות · {amount}", { amount: usd(m.tips), n: m.tippedJobs }) });
     const paidTotal = m.methods.reduce((sum, row) => sum + row.value, 0);
     slides.push({
       kind: "money",
@@ -278,7 +278,7 @@ export function buildSlides(stats: RecapStats, lang: UiLang, business: string): 
 
   const nb = stats.nextBadge;
   const nextBadge = nb
-    ? { name: lang === "he" ? nb.he : nb.en, hint: lang === "he" ? nb.hintHe : nb.hintEn, progress: nb.progress, current: n(nb.current), goal: n(nb.goal) }
+    ? { name: lang === "he" ? nb.he : nb.en, hint: lang === "he" ? nb.hintHe : nb.hintEn, progress: nb.progress, current: nb.id === "revenue" ? usd(nb.current) : n(nb.current), goal: nb.id === "revenue" ? usd(nb.goal) : n(nb.goal) }
     : undefined;
   if (stats.achievements.length) {
     slides.push({

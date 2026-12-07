@@ -108,6 +108,17 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
   const rtl = lang === "he";
   const ink = THEME_INK[spec.theme];
   backdrop(ctx, spec);
+  if (spec.kind === "duct") {
+    drawBridge(ctx);
+    const span = spec.facts?.[0];
+    if (span) {
+      ctx.fillStyle = "rgba(27,54,93,.6)";
+      ctx.font = f(34, 700);
+      ctx.direction = rtl ? "rtl" : "ltr";
+      ctx.textAlign = "center";
+      ctx.fillText(`${span.label}: ${span.value}`, STORY_W / 2, STORY_H - 250);
+    }
+  }
   ctx.textBaseline = "alphabetic";
 
   // Logo, top start.
@@ -121,7 +132,8 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
     textAt(ctx, rtl, input.business, 190);
   }
 
-  let y = spec.kind === "outro" ? 520 : 470;
+  const heavy = Boolean(spec.bars?.length && (spec.callout || (spec.facts?.length ?? 0) > 1));
+  let y = spec.kind === "outro" ? 520 : heavy ? 400 : 470;
 
   // Kicker.
   ctx.fillStyle = ink.accent;
@@ -138,7 +150,7 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
   const big = bigText(spec, lang);
   if (big) {
     ctx.fillStyle = ink.ink;
-    const size = fitFontSize(ctx, big, STORY_W - M * 2, 300, 120, (s) => f(s, 900));
+    const size = fitFontSize(ctx, big, STORY_W - M * 2, heavy ? 220 : 300, 120, (s) => f(s, 900));
     ctx.font = f(size, 900);
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "right" : "left";
@@ -169,14 +181,16 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
       ctx.font = f(104, 900);
       ctx.direction = "ltr";
       ctx.textAlign = rtl ? "right" : "left";
-      ctx.fillText(`${nf(c.before, lang)} → ${nf(c.after, lang)}`, rtl ? STORY_W - M - 48 : M + 48, inner + 90);
+      const pair = `${nf(c.before, lang)} → ${nf(c.after, lang)}${c.unit ? ` ${c.unit}` : ""}`;
+      ctx.font = f(fitFontSize(ctx, pair, STORY_W - M * 2 - 96, 104, 56, (s) => f(s, 900)), 900);
+      ctx.fillText(pair, rtl ? STORY_W - M - 48 : M + 48, inner + 90);
       ctx.font = f(40, 700);
       ctx.fillStyle = ink.soft;
       inner += 110;
     }
     ctx.fillStyle = ink.soft;
     ctx.font = f(40, 600);
-    const lines = wrapLines(ctx, `${c.unit ? `${c.unit} · ` : ""}${c.body}`, STORY_W - M * 2 - 96, 2);
+    const lines = wrapLines(ctx, c.body, STORY_W - M * 2 - 96, 2);
     for (const line of lines) {
       textAt(ctx, rtl, line, inner + 50, rtl ? STORY_W - M - 48 : M + 48);
       inner += 52;
@@ -193,6 +207,7 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
       y += 70;
     }
     for (const bar of spec.bars) {
+      if (y > STORY_H - 330) break;
       ctx.fillStyle = ink.ink;
       ctx.font = f(40, 700);
       textAt(ctx, rtl, bar.label, y + 40);
@@ -205,12 +220,25 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
       ctx.fillStyle = ink.accent;
       roundRectPath(ctx, { x: rtl ? STORY_W - M - w : M, y: y + 62, w: Math.max(18, w), h: 18 }, 9);
       ctx.fill();
-      y += 120;
+      y += 108;
     }
     y += 10;
   }
 
-  if (spec.facts?.length) {
+  const drawLines = () => {
+    if (!spec.lines.length) return;
+    ctx.fillStyle = spec.kind === "intro" || spec.kind === "outro" ? ink.soft : ink.ink;
+    spec.lines.forEach((line, i) => {
+      if (y > STORY_H - 360) return;
+      const size = spec.kind === "duct" && i === 0 ? 64 : 48;
+      ctx.font = f(size, spec.kind === "duct" && i === 0 ? 900 : 600);
+      y = paragraph(ctx, rtl, line, y, size, size * 1.28, 3) + 18;
+    });
+    y += 20;
+  };
+  if (spec.kind === "duct") drawLines();
+
+  if (spec.facts?.length && spec.kind !== "duct") {
     if (spec.kind === "outro") {
       // Two-column stat grid.
       const cols = 2;
@@ -237,6 +265,7 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
       y += Math.ceil(spec.facts.length / cols) * (ch + gap) + 20;
     } else {
       for (const fact of spec.facts) {
+        if (y + 140 > STORY_H - 230) break;
         ctx.fillStyle = ink.soft;
         ctx.font = f(36, 700);
         textAt(ctx, rtl, rtl ? fact.label : fact.label.toUpperCase(), y + 36);
@@ -245,8 +274,8 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
         ctx.font = f(vs, 800);
         textAt(ctx, rtl, fact.value, y + 36 + 18 + vs);
         ctx.fillStyle = ink.dark ? "rgba(253,248,240,.16)" : "rgba(27,54,93,.12)";
-        ctx.fillRect(M, y + 150, STORY_W - M * 2, 2);
-        y += 172;
+        ctx.fillRect(M, y + 138, STORY_W - M * 2, 2);
+        y += 156;
       }
     }
   }
@@ -270,14 +299,7 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
     }
   }
 
-  if (spec.lines.length) {
-    ctx.fillStyle = spec.kind === "intro" || spec.kind === "outro" ? ink.soft : ink.ink;
-    ctx.font = f(48, 600);
-    for (const line of spec.lines) {
-      if (y > STORY_H - 360) break;
-      y = paragraph(ctx, rtl, line, y, 48, 62, 3) + 18;
-    }
-  }
+  if (spec.kind !== "duct") drawLines();
 
   // Footer.
   ctx.fillStyle = ink.dark ? "rgba(253,248,240,.2)" : "rgba(27,54,93,.16)";
@@ -289,4 +311,48 @@ export async function renderStory(input: ShareInput): Promise<HTMLCanvasElement>
   ctx.font = f(36, 600);
   textAt(ctx, rtl, [input.period, input.site].filter(Boolean).join("  ·  "), STORY_H - 80);
   return canvas;
+}
+
+/** The Verrazzano in line work along the bottom of the duct card. */
+function drawBridge(ctx: Ctx) {
+  const base = STORY_H - 260;
+  const left = 230;
+  const right = STORY_W - 230;
+  const top = base - 330;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(27,54,93,.16)";
+  ctx.lineWidth = 1.5;
+  for (let x = left + 22; x < right - 10; x += 22) {
+    const t = (x - left) / (right - left);
+    const cy = (1 - t) * (1 - t) * top + 2 * (1 - t) * t * (base - 20) + t * t * top;
+    ctx.beginPath();
+    ctx.moveTo(x, cy);
+    ctx.lineTo(x, base - 60);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(194,87,11,.55)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-10, base - 70);
+  ctx.quadraticCurveTo(left / 2, top + 140, left, top);
+  ctx.quadraticCurveTo(STORY_W / 2, base + 20, right, top);
+  ctx.quadraticCurveTo(STORY_W - left / 2, top + 140, STORY_W + 10, base - 70);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(27,54,93,.35)";
+  ctx.lineWidth = 7;
+  for (const x of [left, right]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 12, base + 10);
+    ctx.lineTo(x - 12, top);
+    ctx.moveTo(x + 12, base + 10);
+    ctx.lineTo(x + 12, top);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(0, base - 60);
+  ctx.lineTo(STORY_W, base - 60);
+  ctx.stroke();
+  ctx.restore();
 }

@@ -274,7 +274,7 @@ export function DayMap({ pins, path, me, base, selectedId, onSelect, onLocate, l
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       aria-label={L("Map of the day's stops", "מפת העצירות של היום")}
-      role="img"
+      role={still ? "img" : "group"}
     >
       {/* Tiles or the offline schematic grid */}
       {sketch ? (

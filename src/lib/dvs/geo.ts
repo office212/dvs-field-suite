@@ -163,7 +163,7 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 let chain: Promise<unknown> = Promise.resolve();
 let lastRequestAt = 0;
 let pausedUntil = 0;
-const inflight = new Map<string, Promise<LatLng | null>>();
+const inflight = new Map<string, { job: Promise<LatLng | null>; signal?: AbortSignal }>();
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -197,7 +197,9 @@ export async function geocode(address: string, signal?: AbortSignal): Promise<{ 
   if (Date.now() < pausedUntil) return { point: null, result: "paused" };
   if (typeof navigator !== "undefined" && navigator.onLine === false) return { point: null, result: "offline" };
 
-  let job = inflight.get(key);
+  // Share a lookup already queued for the same address, unless whoever queued it gave up.
+  const shared = inflight.get(key);
+  let job = shared && !shared.signal?.aborted ? shared.job : undefined;
   if (!job) {
     job = enqueue(async () => {
       if (Date.now() < pausedUntil) throw new Error("paused");
@@ -228,8 +230,9 @@ export async function geocode(address: string, signal?: AbortSignal): Promise<{ 
       writeCache(key, { at: Date.now(), ok: false, src: "osm" });
       return null;
     }, signal);
-    inflight.set(key, job);
-    void job.finally(() => inflight.delete(key)).catch(() => undefined);
+    const entry = { job, signal };
+    inflight.set(key, entry);
+    void job.finally(() => inflight.get(key) === entry && inflight.delete(key)).catch(() => undefined);
   }
 
   try {
