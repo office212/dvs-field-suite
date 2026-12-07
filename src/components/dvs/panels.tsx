@@ -11,6 +11,7 @@ import {
   Copy,
   Download,
   Gauge,
+  HandCoins,
   MessageSquare,
   Printer,
   Receipt,
@@ -58,6 +59,7 @@ import { copyText, shareText, smsUrl, whatsappUrl } from "@/lib/dvs/share";
 import { exportBackup, importBackup, pendingSuggestions, useDvs } from "@/lib/dvs/store";
 import { MAX_PHOTOS_PER_SIDE, type Job, type JobStage, type PayMethod, type PayStatus, type ReportLang, type Unit } from "@/lib/dvs/types";
 import { latestJobs } from "@/lib/dvs/book";
+import { openPaymentRequest } from "./payments/state";
 import { useTx } from "@/lib/dvs/tx";
 import { fillTemplate, jobVars } from "@/lib/dvs/templates";
 import { download, jobsCsv } from "@/lib/dvs/exporters";
@@ -1366,6 +1368,16 @@ export function DispatchPanel() {
             {t(lang, "hcpCopy")}
           </button>
         </div>
+        {job.payStatus !== "paid" ? (
+          <button
+            type="button"
+            className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 text-sm font-bold"
+            onClick={() => openPaymentRequest({ jobId: job.id })}
+          >
+            <HandCoins className="size-4" />
+            {lang === "he" ? "בקשת תשלום" : "Request payment"}
+          </button>
+        ) : null}
         <button
           type="button"
           className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-accent text-sm font-bold text-accent"
