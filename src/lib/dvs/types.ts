@@ -8,7 +8,7 @@ export type ReportLang = "en" | "es" | "he";
 /** The five steps of a visit, in field order. */
 export type JobStep = "intake" | "air" | "work" | "quote" | "send";
 /** Every top-level screen of the app. */
-export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights" | "leads" | "plans" | "proposals";
+export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights" | "leads" | "plans" | "proposals" | "marketing";
 export type FlowBand = "critical" | "poor" | "marginal" | "good" | "excellent";
 
 export type Localized = { en: string; es: string; he: string };
@@ -116,6 +116,16 @@ export type Settings = {
   accent: Accent;
   /** Custom logo as a data URL; null means the built-in Dryer Vent Services logo. */
   logo: string | null;
+  /* v6: how clients can pay (all optional; empty means not offered) */
+  payZelle: string;
+  payVenmo: string;
+  payCashApp: string;
+  payPaypal: string;
+  /** Any hosted payment link (Stripe, Square, Housecall-style pay page). */
+  payLink: string;
+  payCheckTo: string;
+  /** Card surcharge %, shown when a card link is offered. */
+  cardFeePct: number;
   fontScale: "sm" | "md" | "lg";
   haptics: boolean;
   monthlyGoal: number;
@@ -314,4 +324,34 @@ export type Proposal = {
   decidedAt: string | null;
   jobId: string | null;
   leadId: string | null;
+};
+
+/* ------------------------------------------------------------------ */
+/* v6: marketing campaigns (owned by src/lib/dvs/campaigns.ts)          */
+/* ------------------------------------------------------------------ */
+
+export type CampaignChannel = "whatsapp" | "sms" | "email";
+
+export type CampaignRecipient = {
+  key: string;
+  name: string;
+  phone: string;
+  email: string;
+  /** null until the tech sends it from the queue. */
+  sentAt: string | null;
+  skipped: boolean;
+};
+
+export type Campaign = {
+  id: string;
+  createdAt: string;
+  name: string;
+  /** Segment id the audience was built from (due, lapsed, plan members, all...). */
+  segment: string;
+  channel: CampaignChannel;
+  message: string;
+  recipients: CampaignRecipient[];
+  /** Jobs booked from this campaign's recipients after it started (filled by attribution). */
+  bookedJobIds: string[];
+  status: "draft" | "sending" | "done";
 };
