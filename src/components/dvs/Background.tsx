@@ -178,9 +178,9 @@ function Onboarding() {
 
         {step === 2 ? (
           <div className="mt-4 space-y-2">
-            <input className={controlClass} value={settings.businessName} onChange={(e) => patchSettings({ businessName: e.target.value })} placeholder={L("Business name", "שם העסק")} />
-            <input className={controlClass} value={settings.techName} onChange={(e) => patchSettings({ techName: e.target.value })} placeholder={L("Your name", "השם שלך")} />
-            <input dir="ltr" className={cn(controlClass, "font-mono")} value={settings.phone} onChange={(e) => patchSettings({ phone: e.target.value })} placeholder={L("Business phone", "טלפון העסק")} />
+            <input autoComplete="organization" autoCapitalize="words" className={controlClass} value={settings.businessName} onChange={(e) => patchSettings({ businessName: e.target.value })} placeholder={L("Business name", "שם העסק")} />
+            <input autoComplete="name" autoCapitalize="words" className={controlClass} value={settings.techName} onChange={(e) => patchSettings({ techName: e.target.value })} placeholder={L("Your name", "השם שלך")} />
+            <input type="tel" autoComplete="tel" dir="ltr" className={cn(controlClass, "font-mono")} value={settings.phone} onChange={(e) => patchSettings({ phone: e.target.value })} placeholder={L("Business phone", "טלפון העסק")} />
           </div>
         ) : null}
 

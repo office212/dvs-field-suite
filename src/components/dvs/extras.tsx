@@ -1,3 +1,5 @@
+import { closeLabel } from "./ui";
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { ChevronLeft, ChevronRight, Mic, MicOff, X } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -137,6 +139,7 @@ export function Lightbox({
   onClose: () => void;
   onIndex: (index: number) => void;
 }) {
+  useBackLayer(index !== null, onClose);
   useEffect(() => {
     if (index === null) return;
     function onKey(event: KeyboardEvent) {
@@ -152,7 +155,7 @@ export function Lightbox({
   return (
     <div dir="ltr" className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-black/90" onClick={onClose}>
       <img src={photos[index]} alt="" className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />
-      <button type="button" className="absolute top-4 right-4 grid size-11 place-items-center rounded-full bg-white/15 text-white" onClick={onClose} aria-label="Close">
+      <button type="button" className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 grid size-11 place-items-center rounded-full bg-white/15 text-white" onClick={onClose} aria-label={closeLabel()}>
         <X className="size-5" />
       </button>
       {index > 0 ? (
@@ -163,7 +166,7 @@ export function Lightbox({
             e.stopPropagation();
             onIndex(index - 1);
           }}
-          aria-label="Previous"
+          aria-label={document.documentElement.lang === "he" ? "הקודמת" : "Previous"}
         >
           <ChevronLeft className="size-6" />
         </button>
@@ -176,7 +179,7 @@ export function Lightbox({
             e.stopPropagation();
             onIndex(index + 1);
           }}
-          aria-label="Next"
+          aria-label={document.documentElement.lang === "he" ? "הבאה" : "Next"}
         >
           <ChevronRight className="size-6" />
         </button>

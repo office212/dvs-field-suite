@@ -242,9 +242,19 @@ function BusinessSection() {
   const settings = useDvs((state) => state.settings);
   const patchSettings = useDvs((state) => state.patchSettings);
   const lang = settings.uiLang;
+  const KINDS: Partial<Record<keyof Settings, { type: string; autoComplete: string }>> = {
+    phone: { type: "tel", autoComplete: "tel" },
+    email: { type: "email", autoComplete: "email" },
+    site: { type: "url", autoComplete: "url" },
+    businessName: { type: "text", autoComplete: "organization" },
+    techName: { type: "text", autoComplete: "name" },
+  };
   const text = (key: keyof Settings, label: string, ltr = false, mono = false) => (
     <Field label={label}>
       <input
+        type={KINDS[key]?.type ?? "text"}
+        autoComplete={KINDS[key]?.autoComplete ?? "off"}
+        autoCapitalize={key === "businessName" || key === "techName" ? "words" : "off"}
         dir={ltr ? "ltr" : undefined}
         className={cn(controlClass, mono ? "font-mono" : "")}
         value={String(settings[key] ?? "")}
@@ -269,6 +279,8 @@ function BusinessSection() {
             <Field label={t(lang, "reviewLink")}>
               <div className="flex gap-2">
                 <input
+                  type="url"
+                  autoCapitalize="off"
                   dir="ltr"
                   className={controlClass}
                   value={settings.reviewLink}

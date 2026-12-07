@@ -1,3 +1,4 @@
+import { startBackStack } from "@/lib/dvs/backstack";
 import { PaymentSheets } from "@/components/dvs/payments";
 import { SyncSheet } from "@/components/dvs/sync/SyncSheet";
 import { MarketingScreen } from "@/components/dvs/screens/Marketing";
@@ -314,6 +315,11 @@ export default function App() {
 
   useShortcuts();
 
+  // The phone's Back button steps back inside the app instead of leaving it.
+  useEffect(() => {
+    if (hydrated) startBackStack();
+  }, [hydrated]);
+
   // Load persisted state (IndexedDB) once, then reveal the app.
   useEffect(() => {
     let cancelled = false;
@@ -493,7 +499,7 @@ export default function App() {
         </main>
       </div>
 
-      <nav className="nav-safe no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
+      <nav className="bottom-nav nav-safe no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-3xl grid-cols-5 px-2 pt-2">
           {BOTTOM.map((id) => {
             const item = DESTINATIONS.find((entry) => entry.id === id)!;
@@ -540,7 +546,7 @@ export default function App() {
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />
-      <Toaster position="top-center" theme={theme} richColors closeButton />
+      <Toaster position="top-center" theme={theme} richColors closeButton mobileOffset={{ top: "calc(env(safe-area-inset-top) + 8px)" }} />
     </div>
   );
 }
@@ -580,6 +586,9 @@ function ConfirmDialog() {
   return (
     <div
       className="no-print fixed inset-0 z-[60] grid place-items-center bg-black/60 px-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setConfirm(null);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") setConfirm(null);
       }}
@@ -587,12 +596,17 @@ function ConfirmDialog() {
       <div className="sheet-in w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
         <p className="text-base font-semibold">{text}</p>
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <button type="button" className="h-12 rounded-xl border border-line bg-surface-2 text-sm font-bold" onClick={() => setConfirm(null)}>
+          <button
+            type="button"
+            autoFocus={confirm.kind === "clear" || confirm.kind === "delete"}
+            className="h-12 rounded-xl border border-line bg-surface-2 text-sm font-bold"
+            onClick={() => setConfirm(null)}
+          >
             {t(uiLang, "cancel")}
           </button>
           <button
             type="button"
-            autoFocus
+            autoFocus={!(confirm.kind === "clear" || confirm.kind === "delete")}
             className={cn("h-12 rounded-xl text-sm font-bold", confirm.kind === "clear" || confirm.kind === "delete" ? "bg-danger text-white" : "bg-accent text-ink")}
             onClick={accept}
           >

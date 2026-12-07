@@ -1,5 +1,6 @@
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ChangeEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function Section({
@@ -29,6 +30,32 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       {children}
     </label>
   );
+}
+
+/**
+ * Number fields that let you type like a person: "12." stays "12." until the
+ * next digit, a comma works as a decimal point, an empty field stays empty while
+ * you type (and counts as 0), and a 0 clears itself when you tap in.
+ */
+export function useNumberDraft(value: number, onChange: (value: number) => void) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (Number.isFinite(value) ? String(value) : "");
+  return {
+    value: shown,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      const raw = event.target.value.replace(",", ".").replace(/\s/g, "");
+      if (!/^-?\d*\.?\d*$/.test(raw)) return;
+      setDraft(raw);
+      if (raw === "" || raw === "-" || raw === ".") onChange(0);
+      else if (Number.isFinite(Number(raw))) onChange(Number(raw));
+    },
+    onFocus: (event: { currentTarget: HTMLInputElement }) => {
+      setDraft(value === 0 ? "" : String(value));
+      const input = event.currentTarget;
+      requestAnimationFrame(() => input.select());
+    },
+    onBlur: () => setDraft(null),
+  };
 }
 
 export const controlClass =
@@ -141,6 +168,7 @@ export function Stepper({
   tone: "danger" | "ok" | "plain";
 }) {
   const color = tone === "danger" ? "text-danger" : tone === "ok" ? "text-ok" : "text-fg";
+  const draft = useNumberDraft(value, onChange);
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
@@ -152,24 +180,25 @@ export function Stepper({
           type="button"
           className="grid size-12 place-items-center rounded-lg border border-line bg-surface-2 text-xl text-fg"
           onClick={() => onBump(-1)}
-          aria-label="-"
+          aria-label="−1"
         >
           −
         </button>
         <input
           inputMode="decimal"
+          enterKeyHint="done"
+          aria-label={label}
           className={cn(
             "h-12 w-full rounded-lg border border-line bg-bg text-center font-mono text-xl font-semibold",
             color,
           )}
-          value={Number.isFinite(value) ? value : 0}
-          onChange={(event) => onChange(event.target.value === "" ? 0 : Number(event.target.value))}
+          {...draft}
         />
         <button
           type="button"
           className="grid size-12 place-items-center rounded-lg border border-line bg-surface-2 text-xl text-fg"
           onClick={() => onBump(1)}
-          aria-label="+"
+          aria-label="+1"
         >
           +
         </button>
@@ -307,6 +336,11 @@ export function Btn({
 }
 
 /** Bottom sheet on phones, centered dialog on wider screens. Closes on backdrop / Escape. */
+/** "Close" in the app's language, for close buttons in shared components. */
+export function closeLabel() {
+  return document.documentElement.lang === "he" ? "סגור" : "Close";
+}
+
 export function Sheet({
   open,
   onClose,
@@ -322,6 +356,7 @@ export function Sheet({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  useBackLayer(open, onClose);
   if (!open) return null;
   return (
     <div
@@ -344,11 +379,11 @@ export function Sheet({
       >
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <h2 className="text-base font-extrabold">{title}</h2>
-          <button type="button" className="grid size-9 place-items-center rounded-lg text-muted hover:text-fg" onClick={onClose} aria-label="Close">
+          <button type="button" className="-me-1 grid size-11 shrink-0 place-items-center rounded-lg text-lg text-muted hover:text-fg" onClick={onClose} aria-label={closeLabel()}>
             ✕
           </button>
         </div>
-        <div className="overflow-y-auto px-4 py-4">{children}</div>
+        <div className={cn("overflow-y-auto overscroll-contain px-4 pt-4", footer ? "pb-4" : "pb-[max(1rem,env(safe-area-inset-bottom))]")}>{children}</div>
         {footer ? <div className="nav-safe border-t border-line px-4 pt-3">{footer}</div> : null}
       </div>
     </div>
@@ -370,17 +405,17 @@ export function NumberInput({
   placeholder?: string;
   ariaLabel?: string;
 }) {
+  const draft = useNumberDraft(value, onChange);
   return (
     <input
       dir="ltr"
       inputMode="decimal"
-      type="number"
-      step={step ?? "any"}
+      enterKeyHint="done"
+      data-step={step}
       aria-label={ariaLabel}
       placeholder={placeholder}
       className={cn(controlClass, "font-mono", className)}
-      value={Number.isFinite(value) ? value : 0}
-      onChange={(event) => onChange(event.target.value === "" ? 0 : Number(event.target.value))}
+      {...draft}
     />
   );
 }

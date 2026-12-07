@@ -1,3 +1,4 @@
+import { backupNow } from "./Background";
 import {
   ArrowLeft,
   ArrowRight,
@@ -50,25 +51,24 @@ import {
   DRYERS,
   HAZARDS,
   TERMINATIONS,
-  byId,
 } from "@/lib/dvs/content";
 import { t, type CopyKey } from "@/lib/dvs/i18n";
 import { compressImage } from "@/lib/dvs/photos";
 import { buildFollowUp, buildHcpNote, buildReport, jobMetrics, narrative } from "@/lib/dvs/report";
 import { copyText, shareText, smsUrl, whatsappUrl } from "@/lib/dvs/share";
-import { exportBackup, importBackup, pendingSuggestions, useDvs } from "@/lib/dvs/store";
+import { importBackup, pendingSuggestions, useDvs } from "@/lib/dvs/store";
 import { MAX_PHOTOS_PER_SIDE, type Job, type JobStage, type PayMethod, type PayStatus, type ReportLang, type Unit } from "@/lib/dvs/types";
 import { latestJobs } from "@/lib/dvs/book";
 import { openPaymentRequest } from "./payments/state";
 import { useTx } from "@/lib/dvs/tx";
 import { fillTemplate, jobVars } from "@/lib/dvs/templates";
 import { download, jobsCsv } from "@/lib/dvs/exporters";
-import { DictateButton, Lightbox, QrCode, TagEditor } from "./extras";
+import { DictateButton, Lightbox, TagEditor } from "./extras";
 import { Certificate } from "./Certificate";
 import { SignaturePad } from "./SignaturePad";
 import { DownloadAllButton, EditPhotoButton, LightboxEditButton, PhotoEditor, type EditTarget } from "./studio/PhotoEditor";
 import { ShareCardButton } from "./studio/ShareCard";
-import { Chip, controlClass, Field, Section, Segment, SelectField, Stepper, WhatsAppIcon } from "./ui";
+import { Chip, controlClass, Field, Section, Segment, SelectField, Stepper, useNumberDraft, WhatsAppIcon } from "./ui";
 
 function useLang() {
   return useDvs((state) => state.settings.uiLang);
@@ -525,7 +525,13 @@ function TraverseBlock() {
           className="flex gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
-            addTraverse(Number(draft));
+            const value = Number(draft.replace(",", "."));
+            if (!(value > 0)) return;
+            if (job.traverse.length >= 12) {
+              toast(L("Twelve points is the most a traverse keeps.", "אפשר לשמור עד 12 נקודות מדידה."));
+              return;
+            }
+            addTraverse(value);
             setDraft("");
           }}
         >
@@ -534,9 +540,11 @@ function TraverseBlock() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={job.unit}
-            className="h-9 w-20 rounded-md border border-line bg-surface px-2 text-center font-mono text-sm"
+            enterKeyHint="done"
+            aria-label={L("Extra reading", "מדידה נוספת")}
+            className="h-11 w-24 rounded-md border border-line bg-surface px-2 text-center font-mono text-base"
           />
-          <button type="submit" className="h-9 rounded-md bg-surface-3 px-3 text-sm font-bold">
+          <button type="submit" className="h-11 min-w-11 rounded-md bg-surface-3 px-3 text-base font-bold">
             +
           </button>
         </form>
@@ -626,12 +634,7 @@ function MiniCount({
     <label className="block">
       <span className="block text-xs font-medium text-muted">{label}</span>
       <span className="block text-xs text-faint">{hint}</span>
-      <input
-        inputMode="numeric"
-        className={cn(controlClass, "mt-1 px-2 text-center font-mono")}
-        value={value}
-        onChange={(event) => onChange(clampReading(Number(event.target.value), 1))}
-      />
+      <DraftInput numeric className={cn(controlClass, "mt-1 px-2 text-center font-mono")} value={value} onChange={(n) => onChange(clampReading(n, 1))} />
     </label>
   );
 }
@@ -770,13 +773,7 @@ export function QuotePanel() {
         {lines.map((line) => (
           <div key={line.id} className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2">
             <span className="min-w-0 flex-1 text-sm">{line.name}</span>
-            <input
-              dir="ltr"
-              inputMode="decimal"
-              className="h-11 w-24 rounded-lg border border-line bg-surface px-2 text-end font-mono text-sm text-accent"
-              value={line.price}
-              onChange={(event) => setPrice(line.id, Number(event.target.value) || 0)}
-            />
+            <LinePrice value={line.price} onChange={(price) => setPrice(line.id, price)} />
             <button type="button" className="grid size-11 place-items-center text-faint" onClick={() => removeLine(line.id)} aria-label={t(lang, "remove")}>
               <X className="size-4" />
             </button>
@@ -845,29 +842,11 @@ export function QuotePanel() {
               </button>
             ))}
           </div>
-          <input
-            dir="ltr"
-            inputMode="decimal"
-            className={cn(controlClass, "font-mono")}
-            value={job.discount}
-            onChange={(event) => setDiscount(Number(event.target.value) || 0)}
-          />
+          <DraftInput className={cn(controlClass, "font-mono")} value={job.discount} onChange={(n) => setDiscount(n)} />
           <p className="mb-1.5 mt-3 text-sm font-medium text-muted">{t(lang, "taxRate")}</p>
-          <input
-            dir="ltr"
-            inputMode="decimal"
-            className={cn(controlClass, "font-mono")}
-            value={job.taxRate}
-            onChange={(event) => patch({ taxRate: Math.max(0, Number(event.target.value) || 0) })}
-          />
+          <DraftInput className={cn(controlClass, "font-mono")} value={job.taxRate} onChange={(n) => patch({ taxRate: Math.max(0, n) })} />
           <p className="mb-1.5 mt-3 text-sm font-medium text-muted">{t(lang, "deposit")}</p>
-          <input
-            dir="ltr"
-            inputMode="decimal"
-            className={cn(controlClass, "font-mono")}
-            value={job.deposit}
-            onChange={(event) => patch({ deposit: Math.max(0, Number(event.target.value) || 0) })}
-          />
+          <DraftInput className={cn(controlClass, "font-mono")} value={job.deposit} onChange={(n) => patch({ deposit: Math.max(0, n) })} />
           <p className="mb-1.5 mt-3 text-sm font-medium text-muted">{tipLabel}</p>
           <div className="flex gap-2">
             {[0, 10, 20].map((amount) => (
@@ -883,13 +862,7 @@ export function QuotePanel() {
                 {money(amount).replace(".00", "")}
               </button>
             ))}
-            <input
-              dir="ltr"
-              inputMode="decimal"
-              className={cn(controlClass, "min-w-0 flex-1 font-mono")}
-              value={job.tip}
-              onChange={(event) => patch({ tip: Math.max(0, Number(event.target.value) || 0) })}
-            />
+            <DraftInput className={cn(controlClass, "min-w-0 flex-1 font-mono")} value={job.tip} onChange={(n) => patch({ tip: Math.max(0, n) })} />
           </div>
         </div>
         <div className="rounded-xl border border-accent bg-accent-soft p-4 text-end">
@@ -1139,10 +1112,10 @@ function PhotoGallery({
             </button>
             {photos.length > 1 ? (
               <div dir="ltr" className="absolute start-1 bottom-1 flex gap-1">
-                <button type="button" disabled={index === 0} onClick={() => onMove(index, -1)} className="grid size-7 place-items-center rounded-md bg-ink/80 text-paper disabled:opacity-30" aria-label="Move left">
+                <button type="button" disabled={index === 0} onClick={() => onMove(index, -1)} className="grid size-10 place-items-center rounded-md bg-ink/80 text-paper disabled:opacity-30" aria-label={document.documentElement.lang === "he" ? "הזז קודם" : "Move earlier"}>
                   <ArrowLeft className="size-3.5" />
                 </button>
-                <button type="button" disabled={index === photos.length - 1} onClick={() => onMove(index, 1)} className="grid size-7 place-items-center rounded-md bg-ink/80 text-paper disabled:opacity-30" aria-label="Move right">
+                <button type="button" disabled={index === photos.length - 1} onClick={() => onMove(index, 1)} className="grid size-10 place-items-center rounded-md bg-ink/80 text-paper disabled:opacity-30" aria-label={document.documentElement.lang === "he" ? "הזז אחר כך" : "Move later"}>
                   <ArrowRight className="size-3.5" />
                 </button>
               </div>
@@ -1563,13 +1536,10 @@ export function JobsOverlay() {
             type="button"
             className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-line text-sm font-semibold"
             onClick={() => {
-              const blob = new Blob([exportBackup()], { type: "application/json" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `dvs-backup-${new Date().toISOString().slice(0, 10)}.json`;
-              a.click();
-              URL.revokeObjectURL(url);
+              // Same path as Setup → Data: picks a folder on desktop, remembers the date for the reminder.
+              void backupNow().then((done) => {
+                if (done) toast.success(lang === "he" ? "הגיבוי נשמר" : "Backup saved");
+              });
             }}
           >
             <Download className="size-4" />
@@ -1740,3 +1710,22 @@ export const NAV = [
   { id: "quote" as const, key: "quote" as const, icon: Receipt },
   { id: "send" as const, key: "send" as const, icon: Send },
 ];
+
+function LinePrice({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const draft = useNumberDraft(value, onChange);
+  return (
+    <input
+      dir="ltr"
+      inputMode="decimal"
+      enterKeyHint="done"
+      className="h-11 w-24 rounded-lg border border-line bg-surface px-2 text-end font-mono text-base text-accent"
+      {...draft}
+    />
+  );
+}
+
+/** A plain numeric field that keeps what you type (see useNumberDraft). */
+function DraftInput({ value, onChange, className, numeric }: { value: number; onChange: (value: number) => void; className?: string; numeric?: boolean }) {
+  const draft = useNumberDraft(value, onChange);
+  return <input dir="ltr" inputMode={numeric ? "numeric" : "decimal"} enterKeyHint="done" className={className} {...draft} />;
+}

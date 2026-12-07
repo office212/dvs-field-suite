@@ -11,7 +11,7 @@ import { copyText, whatsappUrl } from "@/lib/dvs/share";
 import { buzz, useDvs } from "@/lib/dvs/store";
 import { tx, useTx } from "@/lib/dvs/tx";
 import type { StockItem } from "@/lib/dvs/types";
-import { Badge, Btn, controlClass, EmptyState, Field, PageTitle, Section, Sheet, StatCard, Toggle } from "../ui";
+import { Badge, Btn, controlClass, EmptyState, Field, NumberInput, PageTitle, Section, Sheet, StatCard, Toggle } from "../ui";
 
 /* ------------------------------------------------------------------ */
 /* Screen-level UI state the command palette can reach                 */
@@ -333,7 +333,6 @@ function StockEditor({ open, item, onClose }: { open: boolean; item: StockItem |
   const [confirmDelete, setConfirmDelete] = useState(false);
   const catalog = catalogAll();
   const set = (partial: Partial<StockItem>) => setDraft((current) => ({ ...current, ...partial }));
-  const num = (raw: string) => Math.max(0, Number(raw) || 0);
   const canSave = draft.name.trim().length > 0;
 
   function save() {
@@ -389,13 +388,13 @@ function StockEditor({ open, item, onClose }: { open: boolean; item: StockItem |
         </Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label={L("On hand", "במלאי")}>
-            <input dir="ltr" type="number" inputMode="decimal" min={0} className={cn(controlClass, "font-mono")} value={draft.qty} onChange={(event) => set({ qty: num(event.target.value) })} />
+            <NumberInput value={draft.qty} onChange={(n) => set({ qty: Math.max(0, n) })} />
           </Field>
           <Field label={L("Minimum", "מינימום")}>
-            <input dir="ltr" type="number" inputMode="decimal" min={0} className={cn(controlClass, "font-mono")} value={draft.min} onChange={(event) => set({ min: num(event.target.value) })} />
+            <NumberInput value={draft.min} onChange={(n) => set({ min: Math.max(0, n) })} />
           </Field>
           <Field label={L("Unit cost $", "עלות ליחידה $")}>
-            <input dir="ltr" type="number" inputMode="decimal" min={0} step="0.01" className={cn(controlClass, "font-mono")} value={draft.unitCost} onChange={(event) => set({ unitCost: num(event.target.value) })} />
+            <NumberInput value={draft.unitCost} onChange={(n) => set({ unitCost: Math.max(0, n) })} />
           </Field>
         </div>
         <Field label={L("Linked price-book line", "שורת מחירון מקושרת")}>

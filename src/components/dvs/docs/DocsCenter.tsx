@@ -1,3 +1,4 @@
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { Copy, FileText, Link2, Printer, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -87,6 +88,7 @@ registerCommands((lang) => {
 export function DocsCenter() {
   const open = useDocs((state) => state.open);
   const nonce = useDocs((state) => state.nonce);
+  useBackLayer(open, () => useDocs.getState().close());
   if (!open) return null;
   // A portal keeps the overlay a direct child of <body>, so print rules can
   // drop the whole app and let long documents flow onto more pages.

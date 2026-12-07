@@ -1,3 +1,4 @@
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { Download, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -23,6 +24,7 @@ function sourceOf(job: Job, target: EditTarget): string | null {
  */
 export function PhotoEditor({ target, onClose }: { target: EditTarget; onClose: () => void }) {
   const L = useTx();
+  useBackLayer(true, onClose);
   const job = useDvs((state) => state.job);
   const src = sourceOf(job, target);
   if (!src) return null;
