@@ -898,6 +898,11 @@ function fmt(n: number) {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
 }
 
+/** "42 CFM" inside Hebrew text: isolate it so it doesn't render as "CFM 42". */
+function ltr(text: string, lang: VoiceLang) {
+  return lang === "he" ? `\u2066${text}\u2069` : text;
+}
+
 function itemName(id: string, lang: VoiceLang, catalog: CatalogItem[]) {
   const item = HAZARDS.find((x) => x.id === id) ?? ACTIONS.find((x) => x.id === id) ?? catalog.find((x) => x.id === id);
   if (!item) return id;
@@ -916,17 +921,17 @@ export function describeIntent(intent: VoiceIntent, lang: VoiceLang, ctx: Descri
   switch (intent.kind) {
     case "reading": {
       const unit = intent.unit ?? ctx.unit ?? "CFM";
-      return `${intent.which === "airBefore" ? L("Before", "לפני") : L("After", "אחרי")}: ${fmt(intent.value)} ${unit}`;
+      return `${intent.which === "airBefore" ? L("Before", "לפני") : L("After", "אחרי")}: ${ltr(`${fmt(intent.value)} ${unit}`, lang)}`;
     }
     case "traverse": {
       const unit = intent.unit ?? ctx.unit ?? "CFM";
       const where = intent.where ? ` ${L("at", "ב")}${he ? "" : " "}${intent.where}` : "";
-      return `${L("Traverse point", "נקודת מדידה")}: ${fmt(intent.value)} ${unit}${where}`;
+      return `${L("Traverse point", "נקודת מדידה")}: ${ltr(`${fmt(intent.value)} ${unit}`, lang)}${where}`;
     }
     case "unit":
-      return `${L("Unit", "יחידה")}: ${intent.unit}`;
+      return `${L("Unit", "יחידה")}: ${ltr(intent.unit, lang)}`;
     case "co":
-      return `CO: ${fmt(intent.value)} ppm`;
+      return ltr(`CO: ${fmt(intent.value)} ppm`, lang);
     case "duct":
       return `${L("Duct", "תעלה")}: ${intent.feet} ${L("ft", "רגל")}`;
     case "elbows": {
@@ -963,7 +968,10 @@ export function describeIntent(intent: VoiceIntent, lang: VoiceLang, ctx: Descri
 /** What to say back. Shorter than the pill text where the pill is wordy. */
 export function speakText(intent: VoiceIntent, lang: VoiceLang, ctx: DescribeContext = {}): string {
   if (intent.kind === "note") return lang === "he" ? "הערה נוספה" : "Note added";
-  return describeIntent(intent, lang, ctx).replace(/°/g, lang === "he" ? "" : "").replace(/: /, ", ");
+  return describeIntent(intent, lang, ctx)
+    .replace(/[\u2066-\u2069]/g, "")
+    .replace(/°/g, lang === "he" ? "" : " degree")
+    .replace(/: /, ", ");
 }
 
 /* ------------------------------------------------------------------ */

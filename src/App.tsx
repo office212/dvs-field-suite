@@ -1,3 +1,4 @@
+import { VoiceDock } from "@/components/dvs/voice";
 import { DiagramPanel } from "@/components/dvs/diagram/DiagramPanel";
 import { startBackStack } from "@/lib/dvs/backstack";
 import { PaymentSheets } from "@/components/dvs/payments";
@@ -706,6 +707,7 @@ export default function App() {
       <DocsCenter />
       <SyncSheet />
       <PaymentSheets />
+      <VoiceDock />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />

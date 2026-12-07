@@ -411,6 +411,11 @@ export function VoiceDock() {
   );
 }
 
+/** Quote a spoken phrase: curly quotes in English, plain ones read right in Hebrew. */
+function quote(lang: VoiceLang, text: string) {
+  return lang === "he" ? `"${text}"` : `“${text}”`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Pill                                                                */
 /* ------------------------------------------------------------------ */
@@ -435,6 +440,7 @@ function VoicePill({
   onClose: () => void;
 }) {
   const L = useTx();
+  const lang = useDvs((state) => state.settings.uiLang) as VoiceLang;
   const showInterim = listening && interim;
   return (
     <div
@@ -448,7 +454,7 @@ function VoicePill({
             <Mic className="size-3.5" />
           </span>
           <p className={cn("min-w-0 flex-1 text-sm", interim ? "font-semibold text-fg" : "text-muted")}>
-            {interim ? `“${interim}”` : L("Listening… say “before 42” or “bird nest”", "מקשיב… אמרו ״לפני 42״ או ״קן ציפורים״")}
+            {interim ? quote(lang, interim) : L("Listening… say “before 42” or “bird nest”", "מקשיב… אמרו ״לפני 42״ או ״קן ציפורים״")}
           </p>
         </div>
       ) : null}
@@ -469,7 +475,7 @@ function VoicePill({
           <CircleAlert className="mt-0.5 size-5 shrink-0 text-warn" />
           <p className="min-w-0 flex-1 text-sm">
             <span className="font-bold">{L("Didn't catch a command", "לא זוהתה פקודה")}</span>
-            <span className="block truncate text-xs text-muted">“{pill.transcript}”</span>
+            <span className="block truncate text-xs text-muted">{quote(lang, pill.transcript)}</span>
           </p>
         </div>
       ) : null}
@@ -564,7 +570,7 @@ function VoiceHelpSheet({ open, onClose, supported }: { open: boolean; onClose: 
             <ul className="space-y-1">
               {group.phrases.map((phrase) => (
                 <li key={phrase} className="text-sm font-semibold">
-                  “{phrase}”
+                  {quote(lang, phrase)}
                 </li>
               ))}
             </ul>
