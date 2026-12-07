@@ -605,3 +605,8 @@ export function fitBounds(points: LatLng[], width: number, height: number, pad =
   const b = project(ne, zoom);
   return { center: unproject((a.x + b.x) / 2, (a.y + b.y) / 2, zoom), zoom };
 }
+
+// Dev only: window.__dvsGeo.primeGeoCache({ "12 Main St, Staten Island, NY": { lat: 40.6, lng: -74.1 } })
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  (window as unknown as { __dvsGeo?: unknown }).__dvsGeo = { primeGeoCache, normalizeAddress, optimizeOrder, legBetween };
+}

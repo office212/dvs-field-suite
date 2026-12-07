@@ -694,7 +694,8 @@ function OptimizePanel({ route, isToday, onDone }: { route: DayRoute; isToday: b
   const [keepConfirmed, setKeepConfirmed] = useState(true);
 
   const result = useMemo(
-    () => optimizeOrder(planStops(route.stops, { keepConfirmed, today: isToday }), route.base),
+    // Stops without a pin can't be placed on a route; they keep their time and stay out of it.
+    () => optimizeOrder(planStops(route.located, { keepConfirmed, today: isToday }), route.base),
     [route, keepConfirmed, isToday],
   );
   const byId = new Map(route.stops.map((s) => [s.appt.id, s]));
@@ -735,10 +736,14 @@ function OptimizePanel({ route, isToday, onDone }: { route: DayRoute; isToday: b
       {worthIt ? (
         <>
           <p className="text-sm font-bold text-ok">
-            {L("Saves about {mi} mi and {m} of driving", "חוסך בערך {mi} מייל ו־{m} נהיגה", {
-              mi: milesText(Math.max(0, savedMiles)),
-              m: minutesText(lang, Math.max(0, savedMinutes)),
-            })}
+            {savedMiles > 0.3
+              ? L("Saves about {mi} mi and {m} of driving", "חוסך בערך {mi} מייל ו־{m} נהיגה", {
+                  mi: milesText(savedMiles),
+                  m: minutesText(lang, Math.max(0, savedMinutes)),
+                })
+              : L("Same driving, about {m} less running late", "אותה נהיגה, בערך {m} פחות איחור", {
+                  m: minutesText(lang, Math.max(0, result.before.late - result.after.late)),
+                })}
           </p>
           <ul className="space-y-1">
             {changes.map(({ stop, from, to }) => (
@@ -761,7 +766,7 @@ function OptimizePanel({ route, isToday, onDone }: { route: DayRoute; isToday: b
           <div className="grid grid-cols-2 gap-2">
             <Btn onClick={onDone}>{L("Keep as is", "השאר כך")}</Btn>
             <Btn tone="accent" onClick={apply}>
-              {L("Move {n} times", "הזז {n} שעות", { n: changes.length })}
+              {L("Move times ({n})", "הזז שעות ({n})", { n: changes.length })}
             </Btn>
           </div>
         </>
