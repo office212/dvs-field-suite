@@ -689,3 +689,16 @@ export function proposalMessage(proposal: Proposal, settings: Pick<Settings, "bu
   lines.push("", m.thanks, tech + (settings.phone.trim() ? ` · ${settings.phone.trim()}` : ""));
   return lines.join("\n");
 }
+
+/** Best guess at a template from a lead's free-text need ("booster fan", "bird nest"...). */
+export function kindFromText(text: string): ProposalKind {
+  const t = text.toLowerCase();
+  if (/booster|fan|בוסטר|מאוורר/.test(t)) return "booster";
+  if (/re-?route|move|relocat|shorten|הסט|העבר/.test(t)) return "reroute";
+  if (/bird|nest|cap|guard|ציפור|קן|כיסוי/.test(t)) return "roofcap";
+  if (/transition|hose|foil|periscope|חיבור|צינור גמיש/.test(t)) return "transition";
+  if (/building|units|landlord|super|בניין|דירות/.test(t)) return "multiunit";
+  if (/roof|גג/.test(t)) return "roof";
+  if (/install|new vent|wall|קיר|התקנה/.test(t)) return "wall";
+  return "custom";
+}

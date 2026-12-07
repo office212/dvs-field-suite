@@ -84,7 +84,7 @@ export function SendDay({ onDone }: { onDone: () => void }) {
                       on ? "border-accent bg-accent-soft" : "border-line bg-surface-2",
                     )}
                   >
-                    <input type="checkbox" className="size-5 shrink-0 accent-[var(--color-accent)]" checked={on} onChange={() => toggle(appt.id)} />
+                    <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={on} onChange={() => toggle(appt.id)} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{appt.clientName || appt.clientAddress || appt.clientPhone || "—"}</span>
                       <span className="block truncate text-xs text-muted">

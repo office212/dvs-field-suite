@@ -373,7 +373,7 @@ function ProposalForm({ initial, isNew: startedNew, onClose }: { initial: Propos
                 disabled={draft.options.length === 0}
               >
                 <Check className="size-4" />
-                {L("Accepted", "התקבלה")}
+                {L("Client said yes", "הלקוח אישר")}
               </Btn>
             ) : (
               <Btn
@@ -389,7 +389,7 @@ function ProposalForm({ initial, isNew: startedNew, onClose }: { initial: Propos
             {draft.status !== "declined" && draft.status !== "accepted" ? (
               <Btn onClick={() => setConfirm("decline")}>
                 <X className="size-4" />
-                {L("Declined", "נדחתה")}
+                {L("Client said no", "הלקוח סירב")}
               </Btn>
             ) : (
               <Btn

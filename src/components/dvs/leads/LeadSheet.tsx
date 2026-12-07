@@ -1,4 +1,4 @@
-import { CalendarPlus, Play, Trash2, TriangleAlert, XCircle } from "lucide-react";
+import { CalendarPlus, FileSignature, Play, Trash2, TriangleAlert, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -23,6 +23,8 @@ import { ConfirmSheet } from "./ConfirmSheet";
 import { NEED_PICKS, sourceLabel, stageLabel } from "./labels";
 import { useLeadActions } from "./actions";
 import { useLeadsUi } from "./state";
+import { kindFromText } from "@/lib/dvs/proposals";
+import { startProposal } from "../proposals/state";
 
 /**
  * Intake and edit in one sheet. New leads get the short phone-call form with
@@ -251,6 +253,24 @@ function LeadForm({ initial, isNew, onClose }: { initial: Lead; isNew: boolean; 
             >
               <Play className="size-4" />
               {L("Start visit", "התחל ביקור")}
+            </Btn>
+            <Btn
+              className="col-span-2"
+              onClick={() => {
+                const saved = save();
+                if (!saved) return;
+                onClose();
+                startProposal(kindFromText(saved.need), {
+                  clientName: saved.name,
+                  clientPhone: saved.phone,
+                  clientAddress: saved.address,
+                  note: saved.need,
+                  leadId: saved.id,
+                });
+              }}
+            >
+              <FileSignature className="size-4" />
+              {L("Write a proposal", "כתוב הצעת עבודה")}
             </Btn>
             {draft.status !== "lost" ? (
               <Btn tone="ghost" onClick={() => setLostOpen(true)}>
