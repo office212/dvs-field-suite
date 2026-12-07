@@ -1,17 +1,39 @@
-import { CalendarPlus, ClipboardCopy, Contact, FileDown, MapPin, MessageSquare, Navigation, Phone, Plus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  CalendarClock,
+  CalendarPlus,
+  ClipboardCopy,
+  Contact,
+  CreditCard,
+  FileDown,
+  FileSignature,
+  GitMerge,
+  Inbox,
+  MapPin,
+  MessageSquare,
+  Navigation,
+  Phone,
+  Plus,
+  Star,
+  Wrench,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { digitsPhone, formatISODate, money, todayISO, totals, uid } from "@/lib/dvs/calc";
 import { HAZARDS } from "@/lib/dvs/content";
-import { displayName, vcardFile, type Client } from "@/lib/dvs/crm";
+import { displayName, possibleDuplicates, vcardFile, visitInterval, type Client } from "@/lib/dvs/crm";
+import { attendanceFor, compareAppts, holdsSlot, prettyPhone } from "@/lib/dvs/scheduling";
+import { draftOn, dayLabel, statusLabel, timeLabel } from "../schedule/common";
+import { useScheduleUi } from "../schedule/state";
+import { stageLabel } from "../leads/labels";
 import { download, jobsCsv } from "@/lib/dvs/exporters";
 import { buildReport } from "@/lib/dvs/report";
 import { copyText, smsUrl, whatsappUrl } from "@/lib/dvs/share";
 import { DEFAULT_TEMPLATES, useDvs } from "@/lib/dvs/store";
 import { fillTemplate, jobVars } from "@/lib/dvs/templates";
 import { localeOf, useTx } from "@/lib/dvs/tx";
-import type { Appointment, Job } from "@/lib/dvs/types";
+import type { Job } from "@/lib/dvs/types";
 import { Badge, Btn, Section, Sheet, StatCard, Toggle, WhatsAppIcon, controlClass } from "../ui";
 
 export function fileSlug(text: string) {
@@ -31,18 +53,18 @@ export function templateBody(id: string) {
   return own?.body ?? DEFAULT_TEMPLATES.find((tpl) => tpl.id === id)?.body ?? "";
 }
 
-export function ClientSheet({ client, onClose }: { client: Client | null; onClose: () => void }) {
+export function ClientSheet({ client, onClose, all = [] }: { client: Client | null; onClose: () => void; all?: Client[] }) {
   const L = useTx();
   const lang = useDvs((state) => state.settings.uiLang);
   const title = client ? displayName(client, L("Client", "לקוח")) : "";
   return (
     <Sheet open={Boolean(client)} onClose={onClose} title={title} wide>
-      {client ? <ClientBody key={client.key} client={client} lang={lang} /> : null}
+      {client ? <ClientBody key={client.key} client={client} lang={lang} all={all} /> : null}
     </Sheet>
   );
 }
 
-function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
+function ClientBody({ client, lang, all }: { client: Client; lang: "en" | "he"; all: Client[] }) {
   const L = useTx();
   const locale = localeOf(lang);
   const settings = useDvs((state) => state.settings);
@@ -56,6 +78,12 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
 
   const [note, setNote] = useState(noteRecord?.note ?? "");
   const [tagDraft, setTagDraft] = useState("");
+  const appointments = useDvs((state) => state.appointments);
+  const leads = useDvs((state) => state.leads);
+  const proposals = useDvs((state) => state.proposals);
+  const [nameDraft, setNameDraft] = useState(noteRecord?.nameOverride ?? "");
+  const [emailDraft, setEmailDraft] = useState(noteRecord?.email ?? "");
+  const [timelineAll, setTimelineAll] = useState(false);
 
   const phone = client.phones[0] ?? "";
   const address = client.addresses[0] ?? "";
@@ -83,24 +111,70 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
 
   const message = (templateId: string, job: Job) => fillTemplate(templateBody(templateId), jobVars(job, settings));
 
-  const bookAppointment = () => {
-    const appt: Appointment = {
-      id: uid("ap"),
-      date: todayISO(),
-      time: settings.dayStart || "08:00",
-      durationMin: 60,
-      clientName: client.name,
-      clientPhone: phone,
-      clientAddress: address,
-      termination: latest?.termination ?? "",
-      note: "",
-      status: "booked",
-      jobId: null,
-      createdAt: new Date().toISOString(),
-    };
-    upsert("appointments", appt);
-    toast.success(L("Booked for today — adjust the time in Schedule", "נקבע להיום — עדכן שעה ביומן"));
+  /** Opens the appointment editor prefilled, in the first free slot (on the due date if that's ahead). */
+  const bookAppointment = (at = address) => {
+    const today = todayISO();
+    const date = client.nextDue && client.nextDue > today ? client.nextDue : today;
     setScreen("schedule");
+    useScheduleUi.getState().edit(
+      draftOn(date, {
+        clientName: client.name,
+        clientPhone: phone,
+        clientAddress: at,
+        termination: latest?.termination || "side1",
+      }),
+      true,
+    );
+  };
+
+  const ownKey = (appt: { clientPhone: string; clientAddress: string; clientName: string }) => {
+    const digits = appt.clientPhone.replace(/\D/g, "").slice(-10);
+    if (digits.length >= 7) return client.phones.some((p) => p.replace(/\D/g, "").slice(-10) === digits);
+    return client.addresses.some((a) => a.trim().toLowerCase() === appt.clientAddress.trim().toLowerCase());
+  };
+  const myAppts = useMemo(() => appointments.filter(ownKey).sort(compareAppts), [appointments, client]);
+  const upcoming = myAppts.filter((a) => a.date >= todayISO() && holdsSlot(a) && a.status !== "done");
+  const attendance = attendanceFor(appointments, { clientPhone: phone, clientAddress: address, clientName: client.name });
+  const myLeads = leads.filter((lead) => ownKey({ clientPhone: lead.phone, clientAddress: lead.address, clientName: lead.name }));
+  const myProposals = proposals.filter((p) => ownKey({ clientPhone: p.clientPhone, clientAddress: p.clientAddress, clientName: p.clientName }));
+  const interval = visitInterval(client);
+  const avgTicket = client.visitCount ? client.lifetimeValue / client.visitCount : 0;
+  const dupes = useMemo(() => possibleDuplicates(client, all), [client, all]);
+
+  type Event = { at: string; icon: ReactNode; text: string; sub?: string; tone?: string };
+  const timeline = useMemo(() => {
+    const out: Event[] = [];
+    for (const job of client.jobs) {
+      const sum = totals(job);
+      out.push({
+        at: job.serviceDate,
+        icon: <Wrench className="size-3.5" />,
+        text: job.payStatus === "estimate" ? L("Estimate {n}", "הצעה {n}", { n: money(sum.total) }) : L("Visit · {n}", "ביקור · {n}", { n: money(sum.total) }),
+        sub: [job.actions.length ? L("{n} services", "{n} שירותים", { n: job.actions.length + job.catalogOn.length }) : "", job.notes.trim().slice(0, 80)].filter(Boolean).join(" · "),
+      });
+      if (job.paidAt) out.push({ at: job.paidAt.slice(0, 10), icon: <CreditCard className="size-3.5" />, text: L("Paid {n} ({m})", "שולם {n} ({m})", { n: money(sum.total), m: job.payMethod }), tone: "text-ok" });
+      if (job.reviewAskedAt) out.push({ at: job.reviewAskedAt.slice(0, 10), icon: <Star className="size-3.5" />, text: L("Review requested", "התבקשה ביקורת") });
+      for (const entry of job.log ?? []) {
+        if (/sent|whatsapp|sms|message|text|הודע|נשלח/i.test(entry.text)) out.push({ at: entry.at.slice(0, 10), icon: <MessageSquare className="size-3.5" />, text: entry.text });
+      }
+    }
+    for (const appt of myAppts) {
+      out.push({
+        at: appt.date,
+        icon: <CalendarClock className="size-3.5" />,
+        text: `${L("Appointment", "תור")} ${timeLabel(lang, appt.time)} · ${statusLabel(lang, appt.status)}`,
+        sub: appt.cancelReason,
+        tone: appt.status === "noshow" || appt.status === "cancelled" ? "text-danger" : undefined,
+      });
+    }
+    for (const lead of myLeads) out.push({ at: lead.createdAt.slice(0, 10), icon: <Inbox className="size-3.5" />, text: `${L("Lead", "ליד")} · ${stageLabel(lang, lead.status)}`, sub: lead.need });
+    for (const p of myProposals) out.push({ at: p.createdAt.slice(0, 10), icon: <FileSignature className="size-3.5" />, text: `${L("Proposal", "הצעה")} ${p.number} · ${p.status}`, sub: p.title });
+    return out.sort((a, b) => b.at.localeCompare(a.at));
+  }, [client, myAppts, myLeads, myProposals, lang]);
+
+  const copy = async (text: string) => {
+    const ok = await copyText(text);
+    if (ok) toast.success(L("Copied", "הועתק"));
   };
 
   const copyReport = async () => {
@@ -118,16 +192,30 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
       {/* Contact strip */}
       <div className="space-y-1">
         {client.phones.map((p) => (
-          <p key={p} dir="ltr" className="text-start font-mono text-sm text-muted">
-            {p}
-          </p>
+          <button
+            key={p}
+            type="button"
+            dir="ltr"
+            title={L("Tap to copy", "הקש להעתקה")}
+            onClick={() => void copy(p)}
+            className="block text-start font-mono text-sm text-muted hover:text-fg"
+          >
+            {prettyPhone(p)}
+          </button>
         ))}
-        {client.addresses.map((a) => (
-          <p key={a} className="text-sm text-muted">
-            {a}
-          </p>
-        ))}
+        {client.email ? (
+          <a href={`mailto:${client.email}`} className="block text-sm text-muted hover:text-accent">
+            {client.email}
+          </a>
+        ) : null}
+        {client.addresses.length === 1 ? (
+          <button type="button" title={L("Tap to copy", "הקש להעתקה")} onClick={() => void copy(client.addresses[0])} className="block text-start text-sm text-muted hover:text-fg">
+            {client.addresses[0]}
+          </button>
+        ) : null}
         <div className="flex flex-wrap gap-1.5 pt-1">
+          {client.contactOnly ? <Badge tone="navy">{L("Imported contact", "איש קשר מיובא")}</Badge> : null}
+          {attendance.noShows ? <Badge tone="danger">{L("{n} no-shows", "{n} לא הגיעו", { n: attendance.noShows })}</Badge> : null}
           {client.vip ? <Badge tone="accent">VIP</Badge> : null}
           {dnc ? <Badge tone="danger">{L("Do not contact", "לא ליצור קשר")}</Badge> : null}
           {client.outstanding > 0 ? <Badge tone="warn">{L("Owes {n}", "חייב {n}", { n: money(client.outstanding) })}</Badge> : null}
@@ -186,15 +274,80 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
         />
       </div>
 
+      {client.visitCount > 0 ? (
+        <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+          <span>
+            {L("Client since", "לקוח מאז")} <span className="font-semibold text-fg">{formatISODate(client.firstVisit, locale)}</span>
+          </span>
+          <span>
+            {L("Avg ticket", "ממוצע לביקור")} <span dir="ltr" className="font-mono font-semibold text-fg">{money(avgTicket)}</span>
+          </span>
+          {interval ? (
+            <span>
+              {L("Comes back every", "חוזר כל")} <span className="font-semibold text-fg">{L("~{n} mo", "~{n} ח׳", { n: Math.max(1, Math.round(interval / 30.4)) })}</span>
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+
       {/* Primary actions */}
       <div className="grid gap-2 sm:grid-cols-2">
-        <Btn tone="accent" size="lg" onClick={() => duplicateJob(client.latestJobId)}>
-          <Plus className="size-4" /> {L("New visit for this client", "ביקור חדש ללקוח")}
-        </Btn>
-        <Btn size="lg" onClick={bookAppointment}>
+        {client.latestJobId ? (
+          <Btn tone="accent" size="lg" onClick={() => duplicateJob(client.latestJobId)}>
+            <Plus className="size-4" /> {L("New visit for this client", "ביקור חדש ללקוח")}
+          </Btn>
+        ) : null}
+        <Btn size="lg" tone={client.latestJobId ? "plain" : "accent"} onClick={() => bookAppointment()}>
           <CalendarPlus className="size-4" /> {L("Book appointment", "קבע תור")}
         </Btn>
       </div>
+
+      {upcoming.length > 0 ? (
+        <div className="rounded-lg border border-ok/40 bg-ok-soft px-3 py-2 text-sm">
+          <p className="font-bold text-ok">{L("On the books", "קבוע ביומן")}</p>
+          {upcoming.slice(0, 3).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className="block min-h-9 text-start hover:underline"
+              onClick={() => {
+                setScreen("schedule");
+                useScheduleUi.getState().showDay(a.date);
+                useScheduleUi.getState().openAppt(a.id);
+              }}
+            >
+              {dayLabel(lang, a.date, "short")} · {timeLabel(lang, a.time)}
+              {a.clientAddress && client.addresses.length > 1 ? ` · ${a.clientAddress}` : ""}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {client.addresses.length > 1 ? (
+        <Section title={L("Addresses & units", "כתובות ויחידות")} action={<Badge>{client.addresses.length}</Badge>}>
+          <ul className="space-y-1.5">
+            {client.addresses.map((a) => {
+              const here = client.jobs.filter((j) => j.clientAddress.trim().toLowerCase() === a.toLowerCase());
+              const last = here[here.length - 1];
+              return (
+                <li key={a} className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2">
+                  <MapPin className="size-4 shrink-0 text-faint" />
+                  <button type="button" className="min-w-0 flex-1 text-start" onClick={() => void copy(a)} title={L("Tap to copy", "הקש להעתקה")}>
+                    <span className="block truncate text-sm font-semibold">{a}</span>
+                    <span className="block text-xs text-muted">
+                      {L("{n} visits", "{n} ביקורים", { n: here.length })}
+                      {last ? ` · ${L("last", "אחרון")} ${formatISODate(last.serviceDate, locale)}` : ""}
+                    </span>
+                  </button>
+                  <Btn size="sm" tone="outline" className="h-11" onClick={() => bookAppointment(a)}>
+                    {L("Book", "קבע")}
+                  </Btn>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      ) : null}
 
       {/* Messages */}
       {phone ? (
@@ -213,6 +366,14 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
                 disabled={dnc}
               />
             ) : null}
+            {latest && latest.payStatus === "paid" && !latest.reviewAskedAt && settings.reviewLink ? (
+              <MessageRow
+                label={L("Ask for a review", "בקשת ביקורת")}
+                phone={phone}
+                text={`Hi ${latest.clientName.trim().split(/\s+/)[0] || "there"}, thanks again for having ${settings.businessName || "us"} over! If you have a minute, a quick review helps a small business a lot: ${settings.reviewLink}`}
+                disabled={dnc}
+              />
+            ) : null}
             {client.owedJob ? (
               <MessageRow
                 label={L("Payment reminder ({n})", "תזכורת תשלום ({n})", { n: money(totals(client.owedJob).balance) })}
@@ -222,6 +383,31 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
               />
             ) : null}
           </div>
+        </Section>
+      ) : null}
+
+      {/* Everything that happened with this client, newest first */}
+      {timeline.length > 0 ? (
+        <Section title={L("Timeline", "ציר זמן")}>
+          <ol className="relative space-y-2 border-s-2 border-line ps-4">
+            {(timelineAll ? timeline : timeline.slice(0, 8)).map((event, i) => (
+              <li key={i} className="relative">
+                <span className={cn("absolute -start-[1.6rem] top-0.5 grid size-6 place-items-center rounded-full border border-line bg-surface text-muted", event.tone)}>
+                  {event.icon}
+                </span>
+                <p className={cn("text-sm font-semibold", event.tone)}>{event.text}</p>
+                <p className="text-xs text-faint">
+                  {formatISODate(event.at, locale)}
+                  {event.sub ? ` · ${event.sub}` : ""}
+                </p>
+              </li>
+            ))}
+          </ol>
+          {timeline.length > 8 ? (
+            <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-accent" onClick={() => setTimelineAll((v) => !v)}>
+              {timelineAll ? L("Show less", "הצג פחות") : L("Show all {n}", "הצג את כל ה־{n}", { n: timeline.length })}
+            </button>
+          ) : null}
         </Section>
       ) : null}
 
@@ -254,6 +440,46 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
 
       {/* Private memory */}
       <Section title={L("Private notes", "הערות פרטיות")}>
+        <div className="mb-3 grid gap-2 sm:grid-cols-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">{L("Display name", "שם לתצוגה")}</span>
+            <input
+              className={controlClass}
+              value={nameDraft}
+              placeholder={client.jobs.find((j) => j.clientName.trim())?.clientName ?? client.name}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={() => nameDraft !== (noteRecord?.nameOverride ?? "") && setClientNote(client.key, { nameOverride: nameDraft.trim() || undefined })}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">{L("Email", "אימייל")}</span>
+            <input
+              dir="ltr"
+              type="email"
+              className={controlClass}
+              value={emailDraft}
+              onChange={(e) => setEmailDraft(e.target.value)}
+              onBlur={() => {
+                const v = emailDraft.trim();
+                if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) {
+                  toast.error(L("That email doesn't look right", "האימייל לא נראה תקין"));
+                  return;
+                }
+                if (v !== (noteRecord?.email ?? "")) setClientNote(client.key, { email: v || undefined });
+              }}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">{L("Birthday", "יום הולדת")}</span>
+            <input
+              dir="ltr"
+              type="date"
+              className={controlClass}
+              value={client.birthday ? `2000-${client.birthday}` : ""}
+              onChange={(e) => setClientNote(client.key, { birthday: e.target.value ? e.target.value.slice(5) : undefined })}
+            />
+          </label>
+        </div>
         <textarea
           className={cn(controlClass, "h-24 py-2")}
           value={note}
@@ -276,6 +502,21 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
               #{tag} <X className="size-3" />
             </button>
           ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1">
+          {[L("landlord", "בעל-בית"), "vip", L("senior", "מבוגר"), L("spanish", "ספרדית"), L("pets", "חיות"), L("gas dryer", "מייבש-גז"), L("bird guard", "רשת-ציפורים")]
+            .filter((t) => !client.tags.some((x) => x.toLowerCase() === t.toLowerCase()))
+            .slice(0, 6)
+            .map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setClientNote(client.key, { tags: [...noteTags, t] })}
+                className="min-h-8 rounded-md border border-dashed border-line px-2 text-xs font-semibold text-muted hover:border-accent hover:text-accent"
+              >
+                + {t}
+              </button>
+            ))}
         </div>
         <form
           className="mt-2 flex gap-2"
@@ -303,6 +544,38 @@ function ClientBody({ client, lang }: { client: Client; lang: "en" | "he" }) {
           />
         </div>
       </Section>
+
+      {dupes.length > 0 || client.mergedKeys.length > 0 ? (
+        <Section title={L("Duplicates", "כפילויות")} icon={<GitMerge />}>
+          {dupes.map((other) => (
+            <div key={other.key} className="mb-1.5 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-bold">{displayName(other, "—")}</span> <span className="text-muted">{other.phones[0] || other.addresses[0]}</span>
+              </span>
+              <Btn
+                size="sm"
+                tone="outline"
+                onClick={() => {
+                  setClientNote(other.key, { mergedInto: client.key });
+                  toast.success(L("Merged", "אוחד"), { action: { label: L("Undo", "בטל"), onClick: () => setClientNote(other.key, { mergedInto: undefined }) } });
+                }}
+              >
+                {L("Merge here", "אחד לכאן")}
+              </Btn>
+            </div>
+          ))}
+          {client.mergedKeys.map((key) => (
+            <div key={key} className="mb-1.5 flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-sm">
+              <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-xs text-muted">
+                {key.replace(/^[pan]:/, "")}
+              </span>
+              <Btn size="sm" tone="ghost" onClick={() => setClientNote(key, { mergedInto: undefined })}>
+                {L("Split back out", "הפרד")}
+              </Btn>
+            </div>
+          ))}
+        </Section>
+      ) : null}
 
       {/* Export */}
       <div className="flex flex-wrap gap-2">

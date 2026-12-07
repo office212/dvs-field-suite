@@ -1,5 +1,5 @@
 import { addMonthsISO, clientKey, isoFromDate, todayISO, uid } from "./calc";
-import type { Appointment, ApptStatus, Job } from "./types";
+import type { Appointment, ApptStatus, Job, Settings, TimeOff } from "./types";
 
 /*
  * Pure helpers behind the Schedule screen: time math, overlaps, free slots,
@@ -157,7 +157,17 @@ export function nextFreeSlot(
   list: Appointment[],
   date: string,
   durationMin: number,
-  opts: { dayStart: string; slotMinutes: number; dayEnd?: string; ignoreId?: string; now?: Date },
+  opts: {
+    dayStart: string;
+    slotMinutes: number;
+    dayEnd?: string;
+    ignoreId?: string;
+    now?: Date;
+    /** Extra busy windows (time off) as [start, end) minutes. */
+    blocked?: (readonly [number, number])[];
+    /** Minutes to keep clear before and after every booking (travel). */
+    buffer?: number;
+  },
 ): string | null {
   const step = Math.max(5, Math.round(opts.slotMinutes) || 30);
   const open = toMinutes(opts.dayStart || "08:00");
@@ -168,9 +178,13 @@ export function nextFreeSlot(
   // Today only offers times that haven't passed, rounded up to 5 minutes.
   const earliest = date === today ? Math.max(open, ceilTo(nowMinutes(now), 5)) : open;
 
-  const busy = list
-    .filter((appt) => appt.date === date && appt.id !== opts.ignoreId && holdsSlot(appt))
-    .map((appt) => [startMinutes(appt), endMinutes(appt)] as const);
+  const pad = Math.max(0, Math.round(opts.buffer ?? 0));
+  const busy = [
+    ...list
+      .filter((appt) => appt.date === date && appt.id !== opts.ignoreId && holdsSlot(appt))
+      .map((appt) => [startMinutes(appt) - pad, endMinutes(appt) + pad] as const),
+    ...(opts.blocked ?? []),
+  ];
 
   const candidates = new Set<number>([earliest]);
   for (let t = open; t < close; t += step) if (t >= earliest) candidates.add(t);
@@ -397,3 +411,165 @@ export function daySheetText(
   });
   return lines.join("\n");
 }
+
+
+/* ------------------------------------------------------------------ */
+/* Travel padding, time off, series, load (crm round)                  */
+/* ------------------------------------------------------------------ */
+
+export const BUFFER_PRESETS = [0, 10, 15, 20, 30] as const;
+
+/** Whether a time-off entry covers `date`. */
+export function offCovers(block: TimeOff, date: string) {
+  return block.from <= date && date <= (block.to || block.from);
+}
+
+export function isAllDay(block: TimeOff) {
+  return !block.start || !block.end;
+}
+
+/** Time off on `date` as [start, end) minutes; an all-day block covers the whole day. */
+export function blockedWindows(timeOff: TimeOff[] | undefined, date: string): [number, number][] {
+  return (timeOff ?? [])
+    .filter((block) => offCovers(block, date))
+    .map((block) => (isAllDay(block) ? [0, DAY_MINUTES] : [toMinutes(block.start), toMinutes(block.end)]) as [number, number])
+    .filter(([a, b]) => b > a);
+}
+
+export function timeOffOn(timeOff: TimeOff[] | undefined, date: string) {
+  return (timeOff ?? []).filter((block) => offCovers(block, date));
+}
+
+export function isDayOff(timeOff: TimeOff[] | undefined, date: string) {
+  return timeOffOn(timeOff, date).some(isAllDay);
+}
+
+/** Options for nextFreeSlot that respect the tech's settings: day end, time off and travel padding. */
+export function slotOptions(
+  settings: Pick<Settings, "dayStart" | "slotMinutes"> & Partial<Pick<Settings, "dayEnd" | "timeOff" | "travelBufferMin">>,
+  date: string,
+  ignoreId?: string,
+) {
+  return {
+    dayStart: settings.dayStart,
+    slotMinutes: settings.slotMinutes,
+    dayEnd: settings.dayEnd || undefined,
+    ignoreId,
+    blocked: blockedWindows(settings.timeOff, date),
+    buffer: settings.travelBufferMin ?? 0,
+  };
+}
+
+/** Time-off windows that collide with an appointment. */
+export function timeOffConflicts(timeOff: TimeOff[] | undefined, appt: Appointment) {
+  if (!holdsSlot(appt)) return [];
+  const s = startMinutes(appt);
+  const e = endMinutes(appt);
+  return timeOffOn(timeOff, appt.date).filter((block) => {
+    if (isAllDay(block)) return true;
+    return s < toMinutes(block.end) && toMinutes(block.start) < e;
+  });
+}
+
+/** Live neighbours on the same day that leave less than `buffer` minutes to drive. */
+export function tightNeighbours(list: Appointment[], appt: Appointment, buffer: number) {
+  if (buffer <= 0 || !holdsSlot(appt)) return [];
+  const s = startMinutes(appt);
+  const e = endMinutes(appt);
+  return list
+    .filter((other) => other.id !== appt.id && other.date === appt.date && holdsSlot(other) && !overlaps(appt, other))
+    .filter((other) => {
+      const gapAfter = startMinutes(other) - e;
+      const gapBefore = s - endMinutes(other);
+      return (gapAfter >= 0 && gapAfter < buffer) || (gapBefore >= 0 && gapBefore < buffer);
+    })
+    .sort(compareAppts);
+}
+
+/** Open gaps of at least `min` minutes on a day, between `open` and `close`. */
+export function freeGaps(list: Appointment[], date: string, open: number, close: number, blocked: [number, number][] = [], min = 30) {
+  const busy = [
+    ...list.filter((appt) => appt.date === date && holdsSlot(appt)).map((appt) => [startMinutes(appt), endMinutes(appt)] as [number, number]),
+    ...blocked,
+  ].sort((a, b) => a[0] - b[0]);
+  const gaps: [number, number][] = [];
+  let cursor = open;
+  for (const [s, e] of busy) {
+    if (s - cursor >= min) gaps.push([cursor, Math.min(s, close)]);
+    cursor = Math.max(cursor, e);
+    if (cursor >= close) break;
+  }
+  if (close - cursor >= min) gaps.push([cursor, close]);
+  return gaps.filter(([a, b]) => b - a >= min);
+}
+
+/** Booked minutes on a day against the working day, 0..1+ (for density bars). */
+export function dayLoad(list: Appointment[], date: string, dayStart: string, dayEnd = DEFAULT_DAY_END) {
+  const minutes = list.filter((appt) => appt.date === date && holdsSlot(appt)).reduce((sum, appt) => sum + durationOf(appt), 0);
+  const span = Math.max(60, toMinutes(dayEnd) - toMinutes(dayStart || "08:00"));
+  return { minutes, ratio: minutes / span };
+}
+
+export type RepeatUnit = "week" | "month";
+
+/** Dates for a repeating booking: `count` visits every `every` weeks or months, first one included. */
+export function seriesDates(first: string, every: number, unit: RepeatUnit, count: number) {
+  const n = Math.max(1, Math.min(52, Math.round(count)));
+  const step = Math.max(1, Math.round(every));
+  const [y, m, d] = first.split("-").map(Number);
+  // Monthly series stay on the same day, clamped to short months (Jan 31 → Feb 28, not Mar 3).
+  const monthly = (k: number) => {
+    const last = new Date(y, m - 1 + k + 1, 0).getDate();
+    return isoFromDate(new Date(y, m - 1 + k, Math.min(d, last)));
+  };
+  return Array.from({ length: n }, (_, i) => (unit === "week" ? addDaysISO(first, i * 7 * step) : monthly(i * step)));
+}
+
+/** Same appointment moved to another day and/or start. */
+export function movedAppt(appt: Appointment, date: string, time: string): Appointment {
+  return { ...appt, date, time };
+}
+
+/** Snap a minute count to the nearest `step`. */
+export function snapTo(minutes: number, step: number) {
+  return Math.round(minutes / step) * step;
+}
+
+/** No-shows and cancellations per client key, for the warning on a new booking. */
+export function attendanceFor(list: Appointment[], client: Pick<Job, "clientPhone" | "clientAddress" | "clientName">) {
+  const key = clientKey(client);
+  let noShows = 0;
+  let cancels = 0;
+  let total = 0;
+  if (!key) return { noShows, cancels, total };
+  for (const appt of list) {
+    if (clientKey({ clientPhone: appt.clientPhone, clientAddress: appt.clientAddress, clientName: appt.clientName }) !== key) continue;
+    total += 1;
+    if (appt.status === "noshow") noShows += 1;
+    if (appt.status === "cancelled") cancels += 1;
+  }
+  return { noShows, cancels, total };
+}
+
+/** "(718) 555-0142" for 10-digit US numbers; anything else is left as typed. */
+export function prettyPhone(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  const ten = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  if (ten.length === 10 && !phone.trim().startsWith("+")) return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
+  return phone.trim();
+}
+
+export const CANCEL_REASONS: { en: string; he: string }[] = [
+  { en: "Client rescheduled", he: "הלקוח דחה" },
+  { en: "Client cancelled", he: "הלקוח ביטל" },
+  { en: "Weather", he: "מזג אוויר" },
+  { en: "I had to cancel", he: "אני ביטלתי" },
+  { en: "Duplicate booking", he: "תור כפול" },
+];
+
+export const NOSHOW_REASONS: { en: string; he: string }[] = [
+  { en: "No one home", he: "אף אחד לא בבית" },
+  { en: "No answer at the door", he: "לא ענו בדלת" },
+  { en: "Couldn't get access", he: "לא הייתה גישה" },
+  { en: "Wrong address", he: "כתובת שגויה" },
+];

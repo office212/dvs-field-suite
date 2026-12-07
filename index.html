@@ -43,6 +43,34 @@
       html[data-theme="dark"] .boot-splash p {
         color: #a0b0c8;
       }
+      .boot-slow {
+        display: none;
+        margin-top: 18px;
+        text-align: center;
+        font-size: 13px;
+        color: #4f6079;
+      }
+      .boot-slow a {
+        color: #a84a09;
+        font-weight: 700;
+      }
+      html[data-theme="dark"] .boot-slow {
+        color: #a0b0c8;
+      }
+      html[data-theme="dark"] .boot-slow a {
+        color: #ee8d3a;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .boot-splash img {
+          animation: boot-breathe 1.4s ease-in-out infinite;
+        }
+      }
+      @keyframes boot-breathe {
+        50% {
+          transform: scale(0.94);
+          opacity: 0.75;
+        }
+      }
     </style>
     <script>
       try {
@@ -50,6 +78,13 @@
         if (!customerLink && localStorage.getItem("dvs-theme") === "dark") {
           document.documentElement.dataset.theme = "dark";
           document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#101A2D");
+        }
+        // Accessibility choices apply before the first paint, not after the app loads.
+        var prefs = JSON.parse(localStorage.getItem("dvs-shell-prefs") || "{}").state || {};
+        if (!customerLink) {
+          if (prefs.contrast === "more") document.documentElement.dataset.contrast = "more";
+          if (prefs.motion === "reduce") document.documentElement.dataset.motion = "reduce";
+          if (prefs.boldText) document.documentElement.dataset.weight = "bold";
         }
       } catch (e) {}
     </script>
@@ -70,13 +105,27 @@
   </head>
   <body>
     <div id="root">
-      <div class="boot-splash">
+      <div class="boot-splash" role="status" aria-label="Loading DVS Field Suite">
         <div>
           <img src="./brand/mark.webp" alt="" />
           <p>DVS Field Suite</p>
+          <div class="boot-slow" id="boot-slow">
+            Taking longer than usual. <a href="./" onclick="location.reload(); return false;">Reload</a>
+          </div>
         </div>
       </div>
     </div>
+    <noscript>
+      <p style="font-family: system-ui, sans-serif; text-align: center; padding: 24px">DVS Field Suite needs JavaScript turned on.</p>
+    </noscript>
+    <script>
+      // If the app hasn't replaced the splash in 12 seconds (a stale cache, a
+      // blocked script), offer a reload instead of a logo that pulses forever.
+      setTimeout(function () {
+        var slow = document.getElementById("boot-slow");
+        if (slow) slow.style.display = "block";
+      }, 12000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

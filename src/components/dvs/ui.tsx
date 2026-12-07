@@ -1,10 +1,12 @@
 import { useBackLayer } from "@/lib/dvs/backstack";
-import { ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Loader2, X } from "lucide-react";
 import {
   Component,
   useEffect,
+  useId,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -14,6 +16,7 @@ import { cn } from "@/lib/cn";
 
 /** True when the user asked the system for less motion. */
 export function prefersReducedMotion() {
+  if (typeof document !== "undefined" && document.documentElement.dataset.motion === "reduce") return true;
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -31,10 +34,11 @@ export function Section({
   children: ReactNode;
   className?: string;
 }) {
+  const headingId = useId();
   return (
-    <section className={cn("min-w-0 rounded-xl border border-line bg-surface p-4", className)}>
+    <section aria-labelledby={headingId} className={cn("min-w-0 rounded-xl border border-line bg-surface p-4", className)}>
       <div className="mb-3 flex min-h-7 items-center justify-between gap-3">
-        <h2 className="flex min-w-0 items-center gap-2 text-[11px] font-bold tracking-[0.14em] text-muted uppercase">
+        <h2 id={headingId} className="flex min-w-0 items-center gap-2 text-[11px] font-bold tracking-[0.14em] text-muted uppercase">
           {icon ? <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-soft text-accent [&>svg]:size-3.5">{icon}</span> : null}
           <span className="truncate">{title}</span>
         </h2>
@@ -77,6 +81,65 @@ export function useNumberDraft(value: number, onChange: (value: number) => void)
       requestAnimationFrame(() => input.select());
     },
     onBlur: () => setDraft(null),
+    /** Enter closes the phone keyboard; arrow keys nudge by the field's data-step (default 1). */
+    onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Enter") {
+        event.currentTarget.blur();
+        return;
+      }
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      const step = Number(event.currentTarget.dataset.step) || 1;
+      const dir = event.key === "ArrowUp" ? 1 : -1;
+      const base = Number.isFinite(value) ? value : 0;
+      const decimals = (String(step).split(".")[1] ?? "").length;
+      const next = Number((base + dir * step * (event.shiftKey ? 10 : 1)).toFixed(Math.min(6, decimals)));
+      setDraft(String(next));
+      onChange(next);
+    },
+  };
+}
+
+/**
+ * Press-and-hold repeat for +/− buttons: one step on tap, then faster steps
+ * while the finger stays down (a 40 ft run is 40 taps otherwise).
+ */
+export function useHoldRepeat(onStep: () => void) {
+  const step = useRef(onStep);
+  step.current = onStep;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  return {
+    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0) return;
+      held.current = false;
+      stop();
+      let delay = 420;
+      const tick = () => {
+        held.current = true;
+        step.current();
+        delay = Math.max(60, delay * 0.78);
+        timer.current = setTimeout(tick, delay);
+      };
+      timer.current = setTimeout(tick, delay);
+    },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+    onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
+    /** The tap itself (or Enter / Space): skipped when a hold already stepped. */
+    onClick: () => {
+      if (held.current) {
+        held.current = false;
+        return;
+      }
+      step.current();
+    },
   };
 }
 
@@ -191,6 +254,9 @@ export function Stepper({
 }) {
   const color = tone === "danger" ? "text-danger" : tone === "ok" ? "text-ok" : "text-fg";
   const draft = useNumberDraft(value, onChange);
+  const minus = useHoldRepeat(() => onBump(-1));
+  const plus = useHoldRepeat(() => onBump(1));
+  const he = typeof document !== "undefined" && document.documentElement.lang === "he";
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
@@ -200,9 +266,9 @@ export function Stepper({
       <div dir="ltr" className="flex items-center gap-2">
         <button
           type="button"
-          className="press grid size-12 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-xl text-fg"
-          onClick={() => onBump(-1)}
-          aria-label="−1"
+          className="press grid size-12 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-xl text-fg select-none"
+          {...minus}
+          aria-label={he ? `הפחת ${label}` : `Decrease ${label}`}
         >
           −
         </button>
@@ -218,9 +284,9 @@ export function Stepper({
         />
         <button
           type="button"
-          className="press grid size-12 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-xl text-fg"
-          onClick={() => onBump(1)}
-          aria-label="+1"
+          className="press grid size-12 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-xl text-fg select-none"
+          {...plus}
+          aria-label={he ? `הוסף ${label}` : `Increase ${label}`}
         >
           +
         </button>
@@ -309,7 +375,13 @@ export function CountUp({ value, duration = 750 }: { value: ReactNode; duration?
 
   if (!parsed || progress >= 1) return <span ref={ref}>{value}</span>;
   const eased = 1 - Math.pow(1 - progress, 3);
-  return <span ref={ref}>{formatParsed(parsed, parsed.target * eased)}</span>;
+  // Screen readers get the final number once, not every animation frame.
+  return (
+    <span ref={ref}>
+      <span aria-hidden="true">{formatParsed(parsed, parsed.target * eased)}</span>
+      <span className="sr-only">{value}</span>
+    </span>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -453,6 +525,9 @@ export function Btn({
   type = "button",
   disabled,
   title,
+  loading,
+  ariaLabel,
+  pressed,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -462,6 +537,12 @@ export function Btn({
   type?: "button" | "submit";
   disabled?: boolean;
   title?: string;
+  /** Shows a spinner and blocks taps while something runs. */
+  loading?: boolean;
+  /** Spoken name for icon-only buttons. */
+  ariaLabel?: string;
+  /** Toggle buttons: announces on/off. */
+  pressed?: boolean;
 }) {
   const toneCls = {
     plain: "border border-line bg-surface-2 text-fg hover:border-faint/60 hover:bg-surface-3",
@@ -476,15 +557,20 @@ export function Btn({
     <button
       type={type}
       title={title}
-      disabled={disabled}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      aria-label={ariaLabel}
+      aria-pressed={pressed}
       onClick={onClick}
       className={cn(
         "press inline-flex items-center justify-center gap-2 rounded-lg font-bold disabled:opacity-40",
+        loading && "disabled:opacity-70",
         toneCls,
         sizeCls,
         className,
       )}
     >
+      {loading ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
       {children}
     </button>
   );
@@ -535,6 +621,8 @@ export function Sheet({
   const frozen = useRef<{ title: string; children: ReactNode; footer?: ReactNode }>({ title, children, footer });
   const panelRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
+  const titleId = useId();
+  const opener = useRef<Element | null>(null);
 
   if (open !== prevOpen) {
     setPrevOpen(open);
@@ -555,9 +643,56 @@ export function Sheet({
     if (open) panelRef.current?.style.removeProperty("--drag");
   }, [open]);
 
+  // Keyboard and screen-reader focus: move into the sheet when it opens (unless
+  // a field there already took it), and hand it back to the opener on close.
+  useEffect(() => {
+    if (!open) return;
+    opener.current = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      const back = opener.current;
+      opener.current = null;
+      if (!(back instanceof HTMLElement) || back === document.body) return;
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        const lost = !active || active === document.body || Boolean(panelRef.current?.contains(active));
+        if (lost && back.isConnected) back.focus({ preventScroll: true });
+      });
+    };
+  }, [open]);
+
   if (!shown) return null;
   const closing = !open;
   const view = closing ? frozen.current : { title, children, footer };
+
+  /** Escape closes this sheet only; Tab stays inside it. */
+  function onPanelKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const items = [...panel.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')].filter(
+      (el) => el.offsetParent !== null || el === document.activeElement,
+    );
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   function onGripDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (closing || event.pointerType === "mouse" || window.matchMedia("(min-width: 640px)").matches) return;
@@ -612,20 +747,19 @@ export function Sheet({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
+      onKeyDown={onPanelKey}
       role="dialog"
       aria-modal="true"
-      aria-label={view.title}
+      aria-labelledby={titleId}
     >
       <div
         ref={panelRef}
+        tabIndex={-1}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget && !closing) setEntered(true);
         }}
         className={cn(
-          "flex max-h-[92dvh] w-full flex-col rounded-t-3xl border border-b-0 border-line bg-surface shadow-pop sm:rounded-2xl sm:border-b",
+          "flex max-h-[92dvh] w-full flex-col rounded-t-3xl border border-b-0 border-line bg-surface shadow-pop outline-none sm:rounded-2xl sm:border-b",
           wide ? "sm:max-w-2xl" : "sm:max-w-md",
           closing ? "sheet-panel-out" : entered ? null : "sheet-panel",
         )}
@@ -641,7 +775,9 @@ export function Sheet({
             <span className="h-1.5 w-10 rounded-full bg-line" />
           </div>
           <div className="flex items-center justify-between gap-3 ps-4 pe-2 pt-1 pb-2 sm:py-2">
-            <h2 className="min-w-0 truncate text-base font-extrabold tracking-tight">{view.title}</h2>
+            <h2 id={titleId} className="min-w-0 truncate text-base font-extrabold tracking-tight">
+              {view.title}
+            </h2>
             <button
               type="button"
               className="press grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg"
@@ -696,14 +832,27 @@ export function NumberInput({
   );
 }
 
-export function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boolean) => void; label: string; hint?: string }) {
+export function Toggle({
+  on,
+  onChange,
+  label,
+  hint,
+  disabled,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      disabled={disabled}
       onClick={() => onChange(!on)}
-      className="flex min-h-11 w-full items-center justify-between gap-3 text-start"
+      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-start disabled:opacity-45"
     >
       <span>
         <span className="block text-sm font-semibold">{label}</span>
@@ -723,5 +872,174 @@ export function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (
         />
       </span>
     </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* v7 shared pieces: skeletons, meter, callout, keys, copy              */
+/* ------------------------------------------------------------------ */
+
+/** A few lines of placeholder text; the last one is shorter, like a paragraph. */
+export function SkeletonText({ lines = 3, className }: { lines?: number; className?: string }) {
+  return (
+    <div aria-hidden="true" className={cn("space-y-2", className)}>
+      {Array.from({ length: lines }, (_, index) => (
+        <div key={index} className={cn("skeleton h-3.5", index === lines - 1 && lines > 1 ? "w-3/5" : "w-full")} />
+      ))}
+    </div>
+  );
+}
+
+/** Placeholder for a card: icon, two lines, a value. Announces "Loading" once. */
+export function SkeletonCard({ className }: { className?: string }) {
+  return (
+    <div role="status" className={cn("flex items-center gap-3 rounded-xl border border-line bg-surface p-4", className)}>
+      <span className="sr-only">{typeof document !== "undefined" && document.documentElement.lang === "he" ? "טוען…" : "Loading…"}</span>
+      <div aria-hidden="true" className="skeleton skeleton-circle size-10 shrink-0" />
+      <div aria-hidden="true" className="min-w-0 flex-1 space-y-2">
+        <div className="skeleton h-3.5 w-2/3" />
+        <div className="skeleton h-3 w-1/3" />
+      </div>
+      <div aria-hidden="true" className="skeleton h-5 w-14" />
+    </div>
+  );
+}
+
+export function SkeletonList({ rows = 4, className }: { rows?: number; className?: string }) {
+  return (
+    <div className={cn("space-y-2", className)}>
+      {Array.from({ length: rows }, (_, index) => (
+        <SkeletonCard key={index} />
+      ))}
+    </div>
+  );
+}
+
+/** Small inline spinner with a spoken label. */
+export function Spinner({ className, label }: { className?: string; label?: string }) {
+  return (
+    <span role="status" className="inline-flex items-center">
+      <Loader2 aria-hidden="true" className={cn("size-4 animate-spin text-accent", className)} />
+      <span className="sr-only">{label ?? "Loading"}</span>
+    </span>
+  );
+}
+
+/** Horizontal usage bar with proper meter semantics. Turns amber, then red, as it fills. */
+export function Meter({
+  value,
+  max = 100,
+  label,
+  className,
+  warnAt = 0.7,
+  dangerAt = 0.85,
+}: {
+  value: number;
+  max?: number;
+  label: string;
+  className?: string;
+  warnAt?: number;
+  dangerAt?: number;
+}) {
+  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  const tone = ratio >= dangerAt ? "bg-danger" : ratio >= warnAt ? "bg-warn" : "bg-accent";
+  return (
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={Math.round(value)}
+      className={cn("h-2 overflow-hidden rounded-full bg-surface-3", className)}
+    >
+      <div className={cn("h-full rounded-full transition-[width] duration-500", tone)} style={{ width: `${Math.max(ratio * 100, value > 0 ? 1 : 0)}%` }} />
+    </div>
+  );
+}
+
+/** A tinted note inside a section: tips, warnings, "this can't be undone". */
+export function Callout({
+  tone = "plain",
+  icon,
+  title,
+  children,
+  action,
+  className,
+}: {
+  tone?: "plain" | "accent" | "ok" | "warn" | "danger";
+  icon?: ReactNode;
+  title?: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  const cls = {
+    plain: "border-line bg-surface-2",
+    accent: "border-accent/30 bg-accent-soft",
+    ok: "border-ok/30 bg-ok-soft",
+    warn: "border-warn/30 bg-warn-soft",
+    danger: "border-danger/30 bg-danger-soft",
+  }[tone];
+  const iconCls = {
+    plain: "text-muted",
+    accent: "text-accent",
+    ok: "text-ok",
+    warn: "text-warn",
+    danger: "text-danger",
+  }[tone];
+  return (
+    <div role={tone === "danger" || tone === "warn" ? "alert" : undefined} className={cn("flex items-start gap-3 rounded-xl border p-3 text-sm", cls, className)}>
+      {icon ? <span className={cn("mt-0.5 shrink-0 [&>svg]:size-4.5", iconCls)}>{icon}</span> : null}
+      <div className="min-w-0 flex-1">
+        {title ? <p className="font-bold text-fg">{title}</p> : null}
+        {children ? <div className={cn("text-muted", title && "mt-0.5")}>{children}</div> : null}
+      </div>
+      {action ? <div className="shrink-0 self-center">{action}</div> : null}
+    </div>
+  );
+}
+
+/** A keyboard key, e.g. <Kbd>Ctrl K</Kbd>. Always left-to-right. */
+export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <kbd dir="ltr" className={cn("kbd", className)}>
+      {children}
+    </kbd>
+  );
+}
+
+/** Copies text and shows a tick for a moment. Falls back to a hidden textarea. */
+export function CopyButton({ text, label, copiedLabel, className, size = "sm" }: { text: string | (() => string); label: string; copiedLabel?: string; className?: string; size?: "sm" | "md" }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const id = setTimeout(() => setDone(false), 1600);
+    return () => clearTimeout(id);
+  }, [done]);
+  async function copy() {
+    const value = typeof text === "function" ? text() : text;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+      } finally {
+        area.remove();
+      }
+    }
+    setDone(true);
+  }
+  return (
+    <Btn size={size} onClick={() => void copy()} className={className}>
+      {done ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}
+      <span aria-live="polite">{done ? (copiedLabel ?? label) : label}</span>
+    </Btn>
   );
 }

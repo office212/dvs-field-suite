@@ -1,9 +1,10 @@
-import { Boxes, Copy, Download, Minus, Pencil, Plus, Search, Share2, Trash2 } from "lucide-react";
+import { Boxes, Check, ClipboardList, Copy, Download, ExternalLink, MapPin, Minus, PackageCheck, Pencil, Plus, Search, Share2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { cn } from "@/lib/cn";
-import { money, uid } from "@/lib/dvs/calc";
+import { latestJobs } from "@/lib/dvs/book";
+import { daysBetweenISO, money, todayISO, uid } from "@/lib/dvs/calc";
 import { registerCommands } from "@/lib/dvs/commands";
 import { catalogAll } from "@/lib/dvs/content";
 import { download, toCsv } from "@/lib/dvs/exporters";
@@ -11,7 +12,7 @@ import { copyText, whatsappUrl } from "@/lib/dvs/share";
 import { buzz, useDvs } from "@/lib/dvs/store";
 import { tx, useTx } from "@/lib/dvs/tx";
 import type { StockItem } from "@/lib/dvs/types";
-import { Badge, Btn, controlClass, EmptyState, Field, NumberInput, PageTitle, Section, Sheet, StatCard, Toggle } from "../ui";
+import { Badge, Btn, controlClass, EmptyState, Field, NumberInput, PageTitle, Section, Segment, Sheet, StatCard, Toggle } from "../ui";
 
 /* ------------------------------------------------------------------ */
 /* Screen-level UI state the command palette can reach                 */
@@ -19,9 +20,13 @@ import { Badge, Btn, controlClass, EmptyState, Field, NumberInput, PageTitle, Se
 
 type Editing = null | "new" | string;
 
-const useStockUi = create<{ editing: Editing; focusShopping: boolean; set: (p: Partial<{ editing: Editing; focusShopping: boolean }>) => void }>(
-  (set) => ({ editing: null, focusShopping: false, set: (p) => set(p) }),
-);
+type StockUi = { editing: Editing; focusShopping: boolean; counting: boolean };
+const useStockUi = create<StockUi & { set: (p: Partial<StockUi>) => void }>((set) => ({
+  editing: null,
+  focusShopping: false,
+  counting: false,
+  set: (p) => set(p),
+}));
 
 registerCommands((lang) => {
   const group = tx(lang, "Stock", "מלאי");
@@ -33,6 +38,16 @@ registerCommands((lang) => {
       keywords: "stock inventory reorder buy low shopping list מלאי קניות",
       run: () => {
         useStockUi.getState().set({ focusShopping: true });
+        useDvs.getState().setScreen("stock");
+      },
+    },
+    {
+      id: "stock-count",
+      group,
+      title: tx(lang, "Stock: quick count", "מלאי: ספירה מהירה"),
+      keywords: "stock count inventory audit van ספירה",
+      run: () => {
+        useStockUi.getState().set({ counting: true });
         useDvs.getState().setScreen("stock");
       },
     },
@@ -55,8 +70,26 @@ registerCommands((lang) => {
 
 const isLow = (item: StockItem) => item.qty <= item.min;
 
-/** Bring a low item back up to twice its minimum. */
-const reorderQty = (item: StockItem) => Math.max(0, Math.ceil(item.min * 2 - item.qty));
+/** Restock target: the item's own par level, else twice its minimum. */
+const parOf = (item: StockItem) => (item.par && item.par > item.min ? item.par : item.min * 2);
+
+/** Bring a low item back up to its par level. */
+const reorderQty = (item: StockItem) => Math.max(0, Math.ceil(parOf(item) - item.qty));
+
+type Usage = { jobs: number; perWeek: number; daysLeft: number | null };
+
+/** How fast linked items get used: jobs with the linked line over the last 90 days. */
+function usageMap(stock: StockItem[], jobs: { serviceDate: string; catalogOn: string[]; payStatus: string }[], today: string) {
+  const since = 90;
+  const out = new Map<string, Usage>();
+  for (const item of stock) {
+    if (!item.catalogId) continue;
+    const used = jobs.filter((job) => job.payStatus !== "estimate" && job.catalogOn.includes(item.catalogId!) && daysBetweenISO(job.serviceDate, today) <= since && job.serviceDate <= today).length;
+    const perDay = used / since;
+    out.set(item.id, { jobs: used, perWeek: Math.round(perDay * 7 * 10) / 10, daysLeft: perDay > 0 ? Math.floor(item.qty / perDay) : null });
+  }
+  return out;
+}
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -65,8 +98,9 @@ function shoppingText(items: StockItem[], businessName: string) {
   const lines = items.map((item) => {
     const qty = reorderQty(item);
     const sku = item.sku ? ` (${item.sku})` : "";
+    const where = item.supplier ? ` @ ${item.supplier}` : "";
     const cost = item.unitCost > 0 ? ` ~ ${money(qty * item.unitCost)}` : "";
-    return `- ${qty} × ${item.name}${sku}${cost}`;
+    return `- ${qty} × ${item.name}${sku}${where}${cost}${item.url ? `\n  ${item.url}` : ""}`;
   });
   const total = items.reduce((sum, item) => sum + reorderQty(item) * item.unitCost, 0);
   return [`${businessName || "DVS"} shopping list, ${date}`, ...lines, total > 0 ? `Estimated: ${money(total)}` : ""]
@@ -88,6 +122,13 @@ export function StockScreen() {
   const focusShopping = useStockUi((state) => state.focusShopping);
   const setUi = useStockUi((state) => state.set);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "low" | "linked" | "soon">("all");
+  const counting = useStockUi((state) => state.counting);
+  const archive = useDvs((state) => state.archive);
+  const upsert = useDvs((state) => state.upsert);
+  const today = todayISO();
+  const jobs = useMemo(() => latestJobs(archive), [archive]);
+  const usage = useMemo(() => usageMap(stock, jobs, today), [stock, jobs, today]);
   const lang = settings.uiLang;
   // catalogAll() follows settings (price book), so depend on them.
   const catalog = useMemo(() => catalogAll(), [settings]);
@@ -99,9 +140,41 @@ export function StockScreen() {
 
   const needle = query.trim().toLowerCase();
   const sorted = [...stock].sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || a.name.localeCompare(b.name));
-  const visible = needle
-    ? sorted.filter((item) => `${item.name} ${item.sku} ${catalogName(item.catalogId) ?? ""}`.toLowerCase().includes(needle))
-    : sorted;
+  const runsOutSoon = (item: StockItem) => {
+    const left = usage.get(item.id)?.daysLeft;
+    return left !== null && left !== undefined && left <= 14;
+  };
+  const visible = sorted
+    .filter((item) => filter === "all" || (filter === "low" ? isLow(item) : filter === "linked" ? Boolean(item.catalogId) : runsOutSoon(item)))
+    .filter((item) => !needle || `${item.name} ${item.sku} ${item.supplier ?? ""} ${item.location ?? ""} ${catalogName(item.catalogId) ?? ""}`.toLowerCase().includes(needle));
+  const soonCount = stock.filter(runsOutSoon).length;
+  // Average parts cost a job draws from the van, over linked items used in the last 90 days.
+  const billable90 = jobs.filter((job) => job.payStatus !== "estimate" && daysBetweenISO(job.serviceDate, today) <= 90 && job.serviceDate <= today).length;
+  const partsPerJob = billable90 ? stock.reduce((sum, item) => sum + (usage.get(item.id)?.jobs ?? 0) * item.unitCost, 0) / billable90 : 0;
+  const bySupplier = useMemo(() => {
+    const groups = new Map<string, StockItem[]>();
+    for (const item of shopping) {
+      const key = item.supplier?.trim() || "";
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    return [...groups.entries()].sort(([a], [b]) => (a ? a.localeCompare(b) : 1) - (b ? 0 : 1));
+  }, [shopping]);
+
+  const bought = (item: StockItem) => {
+    const qty = reorderQty(item);
+    adjustStock(item.id, qty);
+    buzz(10);
+    toast.success(L("+{n} {name} in stock", "+{n} {name} במלאי", { n: qty, name: item.name }), {
+      action: { label: L("Undo", "בטל"), onClick: () => adjustStock(item.id, -qty) },
+    });
+  };
+  const boughtAll = () => {
+    const snapshot = shopping.map((item) => ({ id: item.id, qty: reorderQty(item) }));
+    for (const row of snapshot) adjustStock(row.id, row.qty);
+    toast.success(L("Restocked {n} items", "הושלמו {n} פריטים", { n: snapshot.length }), {
+      action: { label: L("Undo", "בטל"), onClick: () => snapshot.forEach((row) => adjustStock(row.id, -row.qty)) },
+    });
+  };
   const low = sorted.filter(isLow);
   const shopping = low.filter((item) => reorderQty(item) > 0);
   const value = stock.reduce((sum, item) => sum + item.qty * item.unitCost, 0);
@@ -157,7 +230,11 @@ export function StockScreen() {
           hint={low.length ? L("Tap for the shopping list", "הקישו לרשימת הקניות") : L("All stocked", "הכול במלאי")}
           onClick={low.length ? () => setUi({ focusShopping: true }) : undefined}
         />
-        <StatCard label={L("To restock", "עלות השלמה")} value={money(reorderCost)} hint={L("up to 2× minimum", "עד פי 2 מהמינימום")} />
+        <StatCard
+          label={L("To restock", "עלות השלמה")}
+          value={money(reorderCost)}
+          hint={partsPerJob > 0 ? L("parts ≈ {a} per job", "חלקים ≈ {a} לעבודה", { a: money(partsPerJob) }) : L("up to par level", "עד רמת היעד")}
+        />
       </div>
 
       <div className="rounded-xl border border-line bg-surface px-4 py-2">
@@ -185,7 +262,28 @@ export function StockScreen() {
           }
         />
       ) : (
-        <Section title={L("Items", "פריטים")}>
+        <Section
+          title={L("Items", "פריטים")}
+          action={
+            <Btn size="sm" tone="outline" onClick={() => setUi({ counting: true })}>
+              <ClipboardList className="size-3.5" />
+              {L("Quick count", "ספירה מהירה")}
+            </Btn>
+          }
+        >
+          <div className="mb-3 overflow-x-auto">
+            <Segment<"all" | "low" | "linked" | "soon">
+              label={L("Show", "הצג")}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { id: "all", label: L("All {n}", "הכול {n}", { n: stock.length }) },
+                { id: "low", label: L("Low {n}", "חסר {n}", { n: low.length }) },
+                { id: "soon", label: L("Runs out soon {n}", "ייגמר בקרוב {n}", { n: soonCount }) },
+                { id: "linked", label: L("Auto-used", "בהורדה אוטומטית") },
+              ]}
+            />
+          </div>
           {stock.length > 6 ? (
             <div className="relative mb-3">
               <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
@@ -202,6 +300,7 @@ export function StockScreen() {
             {visible.map((item) => {
               const lowNow = isLow(item);
               const linked = catalogName(item.catalogId);
+              const use = usage.get(item.id);
               return (
                 <li
                   key={item.id}
@@ -216,7 +315,27 @@ export function StockScreen() {
                       <span dir="ltr" className="block truncate text-start font-mono text-xs text-muted">
                         {[item.sku, `${money(item.unitCost)} ea`, `= ${money(item.qty * item.unitCost)}`].filter(Boolean).join(" · ")}
                       </span>
-                      {linked ? <span className="block truncate text-xs text-faint">{L("Used by", "בשימוש ב")}: {linked}</span> : null}
+                      {linked ? (
+                        <span className="block truncate text-xs text-faint">
+                          {L("Used by", "בשימוש ב")}: {linked}
+                          {use && use.jobs > 0 ? ` · ${L("{n}/week", "{n} בשבוע", { n: use.perWeek })}` : ""}
+                          {use?.daysLeft !== null && use?.daysLeft !== undefined ? (
+                            <span className={cn(use.daysLeft <= 14 && "font-bold text-warn")}> · {L("~{n} days left", "~{n} ימים", { n: use.daysLeft })}</span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                      {item.location || item.supplier ? (
+                        <span className="flex items-center gap-1 truncate text-xs text-faint">
+                          {item.location ? (
+                            <>
+                              <MapPin className="size-3 shrink-0" />
+                              {item.location}
+                            </>
+                          ) : null}
+                          {item.location && item.supplier ? " · " : ""}
+                          {item.supplier ?? ""}
+                        </span>
+                      ) : null}
                     </button>
                     <div dir="ltr" className="flex shrink-0 items-center gap-1">
                       <button

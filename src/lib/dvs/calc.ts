@@ -262,3 +262,72 @@ export function moneyShort(n: number) {
 export function uid(prefix = "id") {
   return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
+
+/* ------------------------------------------------------------------ */
+/* Visit-flow helpers (additive)                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * US phone as "(718) 555-1234", keeping an extension ("x12"). International
+ * numbers (a "+" that is not +1) and anything that is not 10 digits are
+ * returned unchanged, so formatting never eats what the tech typed.
+ */
+export function formatUsPhone(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("+") && !trimmed.startsWith("+1")) return trimmed;
+  const ext = /\s*(?:x|ext\.?|#)\s*(\d{1,6})$/i.exec(trimmed);
+  const main = ext ? trimmed.slice(0, ext.index) : trimmed;
+  let d = main.replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("1")) d = d.slice(1);
+  if (d.length !== 10) return trimmed;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}${ext ? ` x${ext[1]}` : ""}`;
+}
+
+/** What is wrong with a US phone number, if anything. Empty and international numbers pass. */
+export function phoneIssue(raw: string): null | "short" | "long" | "area" {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("+") && !trimmed.startsWith("+1")) return null;
+  const ext = /\s*(?:x|ext\.?|#)\s*(\d{1,6})$/i.exec(trimmed);
+  let d = (ext ? trimmed.slice(0, ext.index) : trimmed).replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("1")) d = d.slice(1);
+  if (d.length < 10) return "short";
+  if (d.length > 10) return "long";
+  if (d[0] === "0" || d[0] === "1") return "area";
+  return null;
+}
+
+/**
+ * Expected after-cleaning airflow for a 4 in run of this equivalent length:
+ * a clean short run moves ~200 CFM, each equivalent foot costs a little.
+ * `min` is the floor for a "good" result.
+ */
+export function targetCfm(dedFt: number) {
+  const ded = Math.max(0, Number(dedFt) || 0);
+  const expected = Math.round(Math.min(210, Math.max(90, 210 - 2.2 * ded)) / 5) * 5;
+  return { min: 120, expected };
+}
+
+/**
+ * Extra USD discount that brings the pre-tip total down to a multiple of
+ * `step`. Returns the new discount in dollars (absolute, not a delta), or null
+ * when the total is already round or nothing is priced.
+ */
+export function roundedDiscount(job: Job, step: number): number | null {
+  const sum = totals(job);
+  const preTip = Math.round((sum.total - sum.tip) * 100) / 100;
+  if (!(preTip > 0) || !(step > 0)) return null;
+  const target = Math.floor(preTip / step + 1e-9) * step;
+  if (Math.abs(target - preTip) < 0.005) return null;
+  const rate = 1 + sum.taxRate / 100;
+  let discount = Math.round((sum.discount + (preTip - target) / rate) * 100) / 100;
+  // Tax rounds to the cent: nudge until the total lands exactly on target.
+  for (let i = 0; i < 6; i++) {
+    const check = totals({ ...job, discountMode: "usd", discount });
+    const got = Math.round((check.total - check.tip) * 100) / 100;
+    if (Math.abs(got - target) < 0.005) break;
+    discount = Math.round((discount + (got > target ? 0.01 : -0.01)) * 100) / 100;
+  }
+  return Math.min(sum.subtotal, Math.max(0, discount));
+}

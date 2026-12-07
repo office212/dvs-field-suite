@@ -1,6 +1,20 @@
 import { DayMapCard } from "@/components/dvs/route";
 import { OnMyWay } from "../home/OnMyWay";
 import {
+  CallListCard,
+  CustomizeSheet,
+  DailyGoalCard,
+  EndOfDayCard,
+  FreeDayIdeas,
+  PinnedNote,
+  QuickExpenseSheet,
+  TomorrowCard,
+  daySubtitle,
+  useHomeLayout,
+} from "../home/cards";
+import { HOME_CARDS, useHomeUi, type HomeCardId } from "../home/logic";
+import { WeatherChip } from "../home/weather";
+import {
   AlertTriangle,
   CalendarCheck,
   CalendarClock,
@@ -9,11 +23,15 @@ import {
   ClipboardList,
   Command as CommandIcon,
   FileText,
+  LayoutGrid,
   MapPin,
+  MoonStar,
   Package,
   Phone,
+  Pin,
   Play,
   Plus,
+  Receipt,
   Repeat,
   RotateCcw,
   Sparkles,
@@ -186,6 +204,51 @@ registerCommands((lang) => {
       });
     }
   }
+  const ui = useHomeUi.getState();
+  const onHome = (fn: () => void) => () => {
+    state.setScreen("home");
+    fn();
+  };
+  commands.push(
+    {
+      id: "home-expense",
+      group,
+      title: L("Quick-add an expense", "הוספת הוצאה מהירה"),
+      keywords: "expense fuel gas receipt spend cost הוצאה דלק",
+      run: () => ui.setExpense(true),
+    },
+    {
+      id: "home-note",
+      group,
+      title: L("Pin a note to Today", "נעץ פתק במסך היום"),
+      keywords: "note pin reminder memo פתק תזכורת",
+      run: onHome(() => ui.setNoteEdit(true)),
+    },
+    {
+      id: "home-customize",
+      group,
+      title: L("Customize the Today screen", "התאמת מסך היום"),
+      keywords: "layout cards reorder hide dashboard סידור כרטיסים",
+      run: onHome(() => ui.setCustomize(true)),
+    },
+    {
+      id: "home-eod",
+      group,
+      title: L("End-of-day summary", "סיכום סוף יום"),
+      keywords: "summary recap end day report send myself סיכום",
+      run: onHome(() => {
+        ui.setEod(true);
+        setTimeout(() => document.getElementById("home-eod")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+      }),
+    },
+    {
+      id: "home-calls",
+      group,
+      title: L("Who to call today", "למי להתקשר היום"),
+      keywords: "call list follow up phone leads unpaid due שיחות",
+      run: onHome(() => setTimeout(() => document.getElementById("home-calls")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120)),
+    },
+  );
   const owed = receivables(state.archive);
   if (owed.length) {
     commands.push({
@@ -385,7 +448,10 @@ function Hero({ now, todays, next }: { now: Date; todays: Appointment[]; next: A
       <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-center">
       <div className="flex items-center gap-4">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] font-bold tracking-[0.16em] text-white/70 uppercase">{date}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="truncate text-[11px] font-bold tracking-[0.16em] text-white/70 uppercase">{date}</p>
+            <WeatherChip />
+          </div>
           <h1 className="mt-1.5 text-[1.5rem] leading-[1.1] font-extrabold tracking-tight text-balance min-[390px]:text-[1.7rem]">
             {greeting(now.getHours(), lang)}
             {name ? (
@@ -394,6 +460,7 @@ function Hero({ now, todays, next }: { now: Date; todays: Appointment[]; next: A
               </>
             ) : null}
           </h1>
+          <p className="mt-1.5 text-sm text-white/75">{daySubtitle(todays, now, lang)}</p>
         </div>
         <HeroRing done={done} total={total} />
       </div>
@@ -431,6 +498,7 @@ function QuickActions() {
   const setConfirm = useDvs((state) => state.setConfirm);
   const setScreen = useDvs((state) => state.setScreen);
   const setOverlay = useDvs((state) => state.setOverlay);
+  const ui = useHomeUi();
   const running = isClockRunning(job.clock);
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -448,7 +516,33 @@ function QuickActions() {
         sub={L("Search anything · ⌘K", "חיפוש הכול · ⌘K")}
         onClick={() => setOverlay("palette")}
       />
+      <div className="scroll-x col-span-2 -mx-1 flex gap-1.5 px-1 pb-0.5 lg:col-span-4 [&>button]:shrink-0">
+        <QuickChip icon={<Receipt />} label={L("Expense", "הוצאה")} onClick={() => ui.setExpense(true)} />
+        <QuickChip icon={<Pin />} label={L("Pin a note", "נעץ פתק")} onClick={() => ui.setNoteEdit(true)} />
+        <QuickChip
+          icon={<MoonStar />}
+          label={L("End of day", "סוף היום")}
+          onClick={() => {
+            ui.setEod(true);
+            setTimeout(() => document.getElementById("home-eod")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+          }}
+        />
+        <QuickChip icon={<LayoutGrid />} label={L("Customize", "התאמה")} onClick={() => ui.setCustomize(true)} />
+      </div>
     </div>
+  );
+}
+
+function QuickChip({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-bold text-muted shadow-card hover:border-accent/50 hover:text-fg [&>svg]:size-3.5 [&>svg]:text-accent"
+    >
+      {icon}
+      {label}
+    </button>
   );
 }
 
@@ -878,39 +972,70 @@ export function HomeScreen() {
     () => latestJobs(archive).some((job) => job.payStatus === "estimate" || (job.payStatus === "due" && totals(job).balance > 0)),
     [archive],
   );
+  const { order, hidden } = useHomeLayout();
+  const noteEditing = useHomeUi((state) => state.noteEdit);
+  const pinnedNote = useDvs((state) => state.settings.pinnedNote ?? "");
   const overdueAppts = appointments.filter(
     (appt) => appt.date < today && (appt.status === "booked" || appt.status === "confirmed") && daysBetweenISO(appt.date, today) <= 14,
   ).length;
+
+  // Every card, or null when it has nothing to say today. Order and visibility come from Settings.
+  const cards: Record<HomeCardId, ReactNode> = {
+    pinned: pinnedNote.trim() || noteEditing ? <PinnedNote /> : null,
+    next: next ? <NextUp appt={next} now={now} /> : null,
+    appointments: <TodayAppointments list={todays} nextId={next?.id ?? null} />,
+    map: todays.length > 0 ? <DayMapCard /> : null,
+    overdue: overdueAppts > 0 ? <OverdueAppointments count={overdueAppts} /> : null,
+    ideas: todays.length === 0 ? <FreeDayIdeas /> : null,
+    book: <TodaysBook now={now} />,
+    daily: <DailyGoalCard />,
+    calls: <CallListCard />,
+    stock: <LowStock />,
+    month: <MonthGoal />,
+    records: <Records />,
+    receivables: <Receivables />,
+    estimates: <Estimates />,
+    due: <ComingDue />,
+    tomorrow: now.getHours() >= 12 || todays.length === 0 ? <TomorrowCard /> : null,
+    eod: <EndOfDayCard now={now} />,
+  };
 
   return (
     <div className="space-y-4">
       <Hero now={now} todays={todays} next={next} />
       <QuickActions />
       {firstLaunch ? (
-        <FirstRun />
-      ) : (
         <>
-          {next ? <NextUp appt={next} now={now} /> : null}
-          <TodayAppointments list={todays} nextId={next?.id ?? null} />
-          {todays.length > 0 ? <DayMapCard /> : null}
-          {overdueAppts > 0 ? <OverdueAppointments count={overdueAppts} /> : null}
-          <TodaysBook now={now} />
-          <LowStock />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <MonthGoal />
-            <Records />
-          </div>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <Receivables />
-            <Estimates />
-            <ComingDue />
-          </div>
-          {archive.length > 0 && !hasOpenMoney ? <AllClear /> : null}
+          <PinnedNote />
+          <FirstRun />
         </>
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {order
+            .filter((id) => !hidden.has(id))
+            .map((id) => {
+              const node = cards[id];
+              if (!node) return null;
+              return (
+                <div key={id} className={cn("min-w-0 empty:hidden", WIDE.has(id) && "lg:col-span-2")}>
+                  {node}
+                </div>
+              );
+            })}
+          {archive.length > 0 && !hasOpenMoney ? (
+            <div className="lg:col-span-2">
+              <AllClear />
+            </div>
+          ) : null}
+        </div>
       )}
+      <QuickExpenseSheet />
+      <CustomizeSheet />
     </div>
   );
 }
+
+const WIDE = new Set<HomeCardId>(HOME_CARDS.filter((c) => c.wide).map((c) => c.id));
 
 /** Past appointments still marked booked: nudges the tech to close them out. */
 function OverdueAppointments({ count }: { count: number }) {

@@ -1,5 +1,6 @@
 import { ACTIONS, byId, COMPANY, DRYERS, HAZARDS, TERMINATIONS } from "./content";
 import { addMonthsISO, pricedLines, totals } from "./calc";
+import { linkPayHandles, type LinkPayHandles } from "./payments";
 import { jobMetrics } from "./report";
 import type { Job, ReportLang, Settings, Unit } from "./types";
 
@@ -73,6 +74,8 @@ export type CertPayload = {
   nx: string;
   /** 1 when the customer signed on site. */
   sg?: 1;
+  /** Ways to pay, only while a balance is open (see payments.linkPayHandles). */
+  py?: LinkPayHandles;
 };
 
 export function safetyOf(code: string): Safety {
@@ -172,6 +175,11 @@ export function buildCertPayload(
     }
     if (sum.tip > 0) payload.m.tp = sum.tip;
     if (sum.deposit > 0) payload.m.dp = sum.deposit;
+    // The customer can pay the open balance straight from the link.
+    if (payload.p === "d" && payload.m.b > 0) {
+      const handles = linkPayHandles(settings);
+      if (handles) payload.py = handles;
+    }
   }
   return payload;
 }
@@ -250,6 +258,12 @@ function isPayload(data: unknown): data is CertPayload {
       m.l.every((line) => Array.isArray(line) && line.length === 2 && typeof line[0] === "string" && num(line[1]));
     return lines && num(m.t) && num(m.b) && [m.dc, m.tx, m.tr, m.tp, m.dp].every(optNum);
   };
+  const payBlock = (value: unknown) => {
+    if (value === undefined) return true;
+    if (!value || typeof value !== "object") return false;
+    const h = value as Record<string, unknown>;
+    return [h.c, h.z, h.v, h.a, h.p, h.k].every(optStr) && optNum(h.f);
+  };
   return (
     p.v === 1 &&
     (p.l === "en" || p.l === "es" || p.l === "he") &&
@@ -271,6 +285,7 @@ function isPayload(data: unknown): data is CertPayload {
     strings(p.h) &&
     strings(p.x) &&
     moneyBlock(p.m) &&
+    payBlock(p.py) &&
     (p.p === "p" || p.p === "d" || p.p === "e") &&
     typeof p.nx === "string" &&
     /^\d{4}-\d{2}$/.test(p.nx)

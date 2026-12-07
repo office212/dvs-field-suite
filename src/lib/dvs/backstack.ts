@@ -145,3 +145,37 @@ export function useBackLayer(open: boolean, onClose: () => void) {
     };
   }, [open]);
 }
+
+/** True while any sheet or full-screen layer registered with useBackLayer is open. */
+export function hasOpenLayers() {
+  return layers.length > 0;
+}
+
+/**
+ * Escape on a keyboard: close the single topmost thing, in the same order as
+ * Back (confirm → palette → newest sheet → overlay), but never change screens.
+ * Returns true when something closed.
+ */
+export function closeTopmost(): boolean {
+  const s = useDvs.getState();
+  if (s.confirm) {
+    s.setConfirm(null);
+    return true;
+  }
+  if (s.overlay === "palette") {
+    s.setOverlay(null);
+    return true;
+  }
+  const top = layers[layers.length - 1];
+  if (top) {
+    layers.pop();
+    top.close();
+    syncScrollLock();
+    return true;
+  }
+  if (s.overlay) {
+    s.setOverlay(null);
+    return true;
+  }
+  return false;
+}

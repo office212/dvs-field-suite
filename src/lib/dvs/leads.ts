@@ -103,7 +103,7 @@ export function matchesLead(lead: Lead, query: string) {
   if (!q) return true;
   const digits = q.replace(/\D/g, "");
   if (digits.length >= 3 && lead.phone.replace(/\D/g, "").includes(digits)) return true;
-  return [lead.name, lead.address, lead.need, lead.note].some((field) => field.toLowerCase().includes(q));
+  return [lead.name, lead.address, lead.need, lead.note, lead.sourceDetail ?? ""].some((field) => field.toLowerCase().includes(q));
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,10 +144,19 @@ export function closedOn(lead: Lead, jobsById?: Map<string, Job>): string | null
 
 /** Status change with the bookkeeping that goes with it. */
 export function moveLead(lead: Lead, status: LeadStatus, reason = "", today = todayISO()): Lead {
+  // The first move out of "new" is the first contact, for speed-to-lead.
+  const contactedAt = lead.contactedAt ?? (lead.status === "new" && status !== "new" ? new Date().toISOString() : null);
   if (status === "won" || status === "lost") {
-    return { ...lead, status, followUpOn: null, note: withCloseLine(lead.note, status, reason, today) };
+    return {
+      ...lead,
+      status,
+      contactedAt,
+      followUpOn: null,
+      lostReason: status === "lost" ? reason.trim() || undefined : undefined,
+      note: withCloseLine(lead.note, status, reason, today),
+    };
   }
-  return { ...lead, status, note: withoutCloseLine(lead.note) };
+  return { ...lead, status, contactedAt, lostReason: undefined, note: withoutCloseLine(lead.note) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -330,3 +339,92 @@ export function leadsCsv(leads: Lead[]) {
   return toCsv(header, rows);
 }
 
+
+
+/* ------------------------------------------------------------------ */
+/* Score, ageing, snooze, funnel, loss reasons (crm round)             */
+/* ------------------------------------------------------------------ */
+
+/** How much a source tends to be worth: referrals and repeats close, directories shop around. */
+const SOURCE_WEIGHT: Record<LeadSource, number> = { referral: 20, repeat: 22, call: 14, google: 12, facebook: 8, yelp: 8, thumbtack: 5, other: 6 };
+
+/**
+ * 0–100 "how likely and how soon": contact details, a known address, value,
+ * source, how far along it is, minus age. Closed leads score 0.
+ */
+export function leadScore(lead: Lead, known = false, today = todayISO()) {
+  if (!isOpenLead(lead)) return 0;
+  let score = 10;
+  if (lead.phone.replace(/\D/g, "").length >= 10) score += 15;
+  if (lead.address.trim().length > 6) score += 12;
+  if (lead.need.trim()) score += 6;
+  score += SOURCE_WEIGHT[lead.source] ?? 6;
+  if (lead.value >= 400) score += 12;
+  else if (lead.value >= 150) score += 8;
+  else if (lead.value > 0) score += 4;
+  if (lead.status === "contacted") score += 8;
+  if (lead.status === "quoted") score += 14;
+  if (known) score += 10;
+  const age = leadAgeDays(lead, today);
+  score -= Math.min(30, Math.max(0, age - 2) * 2);
+  score -= Math.min(10, (lead.snoozes ?? 0) * 3);
+  return Math.max(1, Math.min(100, Math.round(score)));
+}
+
+export type Heat = "hot" | "warm" | "cold";
+export function heatOf(score: number): Heat {
+  return score >= 65 ? "hot" : score >= 40 ? "warm" : "cold";
+}
+
+/** Age band for the colour on an open lead's card: fresh, ageing, stale. */
+export function ageBand(lead: Lead, today = todayISO()): "fresh" | "ageing" | "stale" | null {
+  if (!isOpenLead(lead)) return null;
+  const age = leadAgeDays(lead, today);
+  return age <= 2 ? "fresh" : age <= 7 ? "ageing" : "stale";
+}
+
+/** Push the follow-up back by `days` from today (or from the current date if it's later). */
+export function snoozeLead(lead: Lead, days: number, today = todayISO()): Lead {
+  const base = lead.followUpOn && lead.followUpOn > today ? lead.followUpOn : today;
+  return { ...lead, followUpOn: addDays(base, days), snoozes: (lead.snoozes ?? 0) + 1 };
+}
+
+/** How many leads reached each stage (a won lead passed through new, contacted and quoted). */
+export function funnel(leads: Lead[]) {
+  const reached = { new: leads.length, contacted: 0, quoted: 0, won: 0 };
+  for (const lead of leads) {
+    const s = lead.status;
+    if (s === "contacted" || s === "quoted" || s === "won" || (s === "lost" && lead.contactedAt)) reached.contacted += 1;
+    if (s === "quoted" || s === "won" || (s === "lost" && /quot|price|מחיר/i.test(lead.lostReason ?? ""))) reached.quoted += 1;
+    if (s === "won") reached.won += 1;
+  }
+  return reached;
+}
+
+/** Why lost leads were lost, most common first (reason from the field, else from the closing note). */
+export function lostReasons(leads: Lead[]) {
+  const map = new Map<string, number>();
+  for (const lead of leads) {
+    if (lead.status !== "lost") continue;
+    const fromNote = /^Lost \d{4}-\d{2}-\d{2}: (.+)$/m.exec(lead.note)?.[1];
+    const reason = (lead.lostReason || fromNote || "No reason given").trim();
+    map.set(reason, (map.get(reason) ?? 0) + 1);
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/** Median hours from a lead coming in to the first contact, for leads that recorded one. */
+export function speedToLead(leads: Lead[]) {
+  const hours = leads
+    .filter((lead) => lead.contactedAt)
+    .map((lead) => (Date.parse(lead.contactedAt as string) - Date.parse(lead.createdAt)) / 3_600_000)
+    .filter((h) => Number.isFinite(h) && h >= 0)
+    .sort((a, b) => a - b);
+  if (hours.length === 0) return null;
+  return Math.round(hours[Math.floor(hours.length / 2)] * 10) / 10;
+}
+
+/** Open leads with no follow-up set that have sat for `days`+ days. */
+export function staleLeads(leads: Lead[], days = 30, today = todayISO()) {
+  return leads.filter((lead) => isOpenLead(lead) && leadAgeDays(lead, today) >= days && (!lead.followUpOn || lead.followUpOn < addDays(today, -7)));
+}

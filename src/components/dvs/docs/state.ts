@@ -7,7 +7,17 @@ import type { Job, ReportLang, SavedJob } from "@/lib/dvs/types";
  * store on purpose: nothing here is persisted, and the app's Overlay union
  * belongs to the shell.
  */
-export type DocType = "invoice" | "estimate" | "receipt" | "statement" | "plan" | "link" | "inspection";
+export type DocType =
+  | "invoice"
+  | "estimate"
+  | "receipt"
+  | "statement"
+  | "plan"
+  | "link"
+  | "inspection"
+  | "warranty"
+  | "thanks"
+  | "messages";
 
 export type DocsOptions = {
   jobId?: string;

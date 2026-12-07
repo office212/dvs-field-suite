@@ -421,3 +421,39 @@ export function paymentRequestText(input: RequestInput) {
   lines.push(phone ? `${biz} · ${phone}` : biz);
   return lines.join("\n");
 }
+
+/* ------------------------------------------------------------------ */
+/* Pay handles that travel inside a customer link (docs area)          */
+/* ------------------------------------------------------------------ */
+
+/** Compact pay handles for a link payload: card link, Zelle, Venmo, Cash App, PayPal, check payee, card fee %. */
+export type LinkPayHandles = { c?: string; z?: string; v?: string; a?: string; p?: string; k?: string; f?: number };
+
+/** Only the cleaned, valid handles the owner set up, or null when none are. */
+export function linkPayHandles(settings: Settings): LinkPayHandles | null {
+  const h = cleanHandles(settings);
+  const out: LinkPayHandles = {};
+  if (h.card) out.c = h.card;
+  if (h.zelle) out.z = h.zelle;
+  if (h.venmo) out.v = h.venmo;
+  if (h.cashapp) out.a = h.cashapp;
+  if (h.paypal) out.p = h.paypal;
+  if (h.check) out.k = h.check;
+  const fee = cardFeePct(settings);
+  if (out.c && fee > 0) out.f = fee;
+  return Object.keys(out).length ? out : null;
+}
+
+/** Pay options rebuilt from link handles; everything is re-sanitized, so a tampered link cannot inject a bad URL. */
+export function payOptionsFromHandles(handles: LinkPayHandles, amount: number, memo = ""): PayOption[] {
+  const settingsLike = {
+    payLink: handles.c ?? "",
+    payZelle: handles.z ?? "",
+    payVenmo: handles.v ?? "",
+    payCashApp: handles.a ?? "",
+    payPaypal: handles.p ?? "",
+    payCheckTo: handles.k ?? "",
+    cardFeePct: typeof handles.f === "number" ? handles.f : 0,
+  } as Settings;
+  return paymentMethodsFor(settingsLike, amount, memo);
+}

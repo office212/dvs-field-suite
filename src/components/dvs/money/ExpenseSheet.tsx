@@ -1,14 +1,14 @@
-import { Camera, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { Camera, Copy, Trash2, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { money, todayISO, uid } from "@/lib/dvs/calc";
-import { EXPENSE_CATEGORIES, mileageExpense } from "@/lib/dvs/ledger";
+import { EXPENSE_CATEGORIES, RECURRENCES, categoryLabel, mileageExpense, recentTrips, vendorMemory, type Recurrence } from "@/lib/dvs/ledger";
 import { compressImage } from "@/lib/dvs/photos";
 import { useDvs } from "@/lib/dvs/store";
 import { useTx } from "@/lib/dvs/tx";
 import type { Expense, ExpenseCategory } from "@/lib/dvs/types";
-import { Btn, Field, SelectField, Sheet, controlClass } from "../ui";
+import { Btn, Field, SelectField, Sheet, Toggle, controlClass } from "../ui";
 
 export type ExpenseDraft = Partial<Expense> | null;
 
@@ -39,7 +39,12 @@ function ExpenseForm({ draft, onClose }: { draft: Partial<Expense>; onClose: () 
   const [vendor, setVendor] = useState(draft.vendor ?? "");
   const [note, setNote] = useState(draft.note ?? "");
   const [receipt, setReceipt] = useState<string | null>(draft.receipt ?? null);
+  const [recurring, setRecurring] = useState<Recurrence | "">(draft.recurring ?? "");
   const [busy, setBusy] = useState(false);
+  const expenses = useDvs((state) => state.expenses);
+  const vendors = useMemo(() => vendorMemory(expenses), [expenses]);
+  const known = vendors.find((v) => v.vendor.toLowerCase() === vendor.trim().toLowerCase());
+  const isRefund = Boolean(draft.refundOf);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const value = parseAmount(amount);
@@ -55,6 +60,9 @@ function ExpenseForm({ draft, onClose }: { draft: Partial<Expense>; onClose: () 
       vendor: vendor.trim(),
       note: note.trim(),
       receipt,
+      recurring: recurring || undefined,
+      miles: draft.miles,
+      refundOf: draft.refundOf,
     });
     toast.success(draft.id ? L("Expense updated", "ההוצאה עודכנה") : L("Expense added", "ההוצאה נוספה"));
     onClose();
@@ -107,6 +115,8 @@ function ExpenseForm({ draft, onClose }: { draft: Partial<Expense>; onClose: () 
           <input dir="ltr" type="date" className={controlClass} value={date} onChange={(event) => setDate(event.target.value)} />
         </Field>
       </div>
+      {date > todayISO() ? <p className="-mt-1 text-xs text-warn">{L("That date is in the future.", "התאריך הזה בעתיד.")}</p> : null}
+      {value >= 2500 ? <p className="-mt-1 text-xs text-warn">{L("Big one — double-check the amount.", "סכום גדול — כדאי לבדוק שוב.")}</p> : null}
       <SelectField label={L("Category", "קטגוריה")} value={category} onChange={(v) => setCategory(v as ExpenseCategory)}>
         {EXPENSE_CATEGORIES.map((c) => (
           <option key={c.id} value={c.id}>
@@ -115,11 +125,49 @@ function ExpenseForm({ draft, onClose }: { draft: Partial<Expense>; onClose: () 
         ))}
       </SelectField>
       <Field label={L("Vendor", "ספק")}>
-        <input className={controlClass} value={vendor} onChange={(event) => setVendor(event.target.value)} placeholder={L("Shell, Home Depot…", "Shell, Home Depot…")} />
+        <input
+          className={controlClass}
+          value={vendor}
+          list="dvs-vendors"
+          autoComplete="off"
+          onChange={(event) => {
+            const next = event.target.value;
+            setVendor(next);
+            // A vendor you've used before brings back its category (and amount, if none typed yet).
+            const hit = vendors.find((v) => v.vendor.toLowerCase() === next.trim().toLowerCase());
+            if (hit && !draft.id) {
+              setCategory(hit.category);
+              if (!amount) setAmount(String(hit.amount));
+            }
+          }}
+          placeholder={L("Shell, Home Depot…", "Shell, Home Depot…")}
+        />
+        <datalist id="dvs-vendors">
+          {vendors.slice(0, 30).map((v) => (
+            <option key={v.vendor} value={v.vendor} />
+          ))}
+        </datalist>
+        {known && !draft.id ? (
+          <span className="mt-1 block text-xs text-faint">
+            {L("Last time: {c}, {a} · {n}×", "בפעם הקודמת: {c}, {a} · {n} פעמים", { c: categoryLabel(known.category, lang), a: money(known.amount), n: known.count })}
+          </span>
+        ) : null}
       </Field>
       <Field label={L("Note", "הערה")}>
         <input className={controlClass} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
+      {!isRefund ? (
+        <SelectField label={L("Repeats", "חוזרת")} value={recurring} onChange={(v) => setRecurring(v as Recurrence | "")}>
+          <option value="">{L("One-off", "חד־פעמית")}</option>
+          {RECURRENCES.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r[lang]}
+            </option>
+          ))}
+        </SelectField>
+      ) : (
+        <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{L("Refund on job {j}. It comes off sales in the P&L.", "החזר על עבודה {j}. יורד מהמכירות בדוח רווח והפסד.", { j: draft.refundOf ?? "" })}</p>
+      )}
 
       <div>
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickReceipt(event.target.files?.[0])} />
@@ -144,6 +192,22 @@ function ExpenseForm({ draft, onClose }: { draft: Partial<Expense>; onClose: () 
           <Btn tone="danger" size="lg" onClick={remove}>
             <Trash2 className="size-4" />
             <span className="sr-only sm:not-sr-only">{L("Delete", "מחק")}</span>
+          </Btn>
+        ) : null}
+        {draft.id ? (
+          <Btn
+            size="lg"
+            title={L("Log again today", "רשום שוב היום")}
+            onClick={() => {
+              if (!valid) return;
+              const copy = { id: uid("ex"), date: todayISO(), category, amount: value, vendor: vendor.trim(), note: note.trim(), receipt: null, recurring: recurring || undefined, miles: draft.miles };
+              upsert("expenses", copy);
+              toast.success(L("Logged again for today", "נרשם שוב להיום"), { action: { label: L("Undo", "בטל"), onClick: () => removeFrom("expenses", copy.id) } });
+              onClose();
+            }}
+          >
+            <Copy className="size-4" />
+            <span className="sr-only sm:not-sr-only">{L("Again", "שוב")}</span>
           </Btn>
         ) : null}
         <Btn type="submit" tone="accent" size="lg" className="flex-1" disabled={!valid || busy}>
@@ -171,15 +235,22 @@ export function MileageForm({ onDone }: { onDone?: () => void }) {
   const [miles, setMiles] = useState("");
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
-  const n = parseAmount(miles);
+  const [roundTrip, setRoundTrip] = useState(false);
+  const expenses = useDvs((state) => state.expenses);
+  const trips = useMemo(() => recentTrips(expenses), [expenses]);
+  const n = parseAmount(miles) * (roundTrip ? 2 : 1);
   const amount = Math.round(n * Math.max(0, rate) * 100) / 100;
 
   const log = () => {
     if (!(n > 0)) return;
-    upsert("expenses", mileageExpense(n, rate, date, note));
-    toast.success(L("Logged {m} mi ({a})", "נרשמו {m} מייל ({a})", { m: n, a: money(amount) }));
+    const entry = mileageExpense(n, rate, date, roundTrip ? [note, "round trip"].filter(Boolean).join(", ") : note);
+    upsert("expenses", entry);
+    toast.success(L("Logged {m} mi ({a})", "נרשמו {m} מייל ({a})", { m: n, a: money(amount) }), {
+      action: { label: L("Undo", "בטל"), onClick: () => useDvs.getState().removeFrom("expenses", entry.id) },
+    });
     setMiles("");
     setNote("");
+    setRoundTrip(false);
     onDone?.();
   };
 
@@ -199,6 +270,28 @@ export function MileageForm({ onDone }: { onDone?: () => void }) {
           <input dir="ltr" type="date" className={controlClass} value={date} onChange={(event) => setDate(event.target.value)} />
         </Field>
       </div>
+      {trips.length ? (
+        <div className="flex flex-wrap gap-1.5" aria-label={L("Recent trips", "נסיעות אחרונות")}>
+          {trips.map((trip) => (
+            <button
+              key={`${trip.miles}-${trip.note}`}
+              type="button"
+              className="press inline-flex h-9 max-w-full items-center gap-1 truncate rounded-full border border-line bg-surface-2 px-3 text-xs font-semibold"
+              onClick={() => {
+                setMiles(String(trip.miles));
+                setNote(trip.note);
+                setRoundTrip(false);
+              }}
+            >
+              <span dir="ltr" className="font-mono font-bold">
+                {trip.miles} mi
+              </span>
+              {trip.note ? <span className="truncate text-muted">{trip.note}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <Toggle on={roundTrip} onChange={setRoundTrip} label={L("Round trip (×2)", "הלוך ושוב (×2)")} />
       <Field label={L("Trip note", "הערת נסיעה")}>
         <input className={controlClass} value={note} onChange={(event) => setNote(event.target.value)} placeholder={L("Brooklyn → Staten Island jobs", "עבודות ברוקלין ← סטטן איילנד")} />
       </Field>

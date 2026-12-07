@@ -1,13 +1,13 @@
 import { useBackLayer } from "@/lib/dvs/backstack";
-import { Copy, FileText, Link2, Printer, Share2, X } from "lucide-react";
+import { Copy, FileText, Link2, Mail, Printer, Settings2, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
-import { clientKey, formatISODate, todayISO } from "@/lib/dvs/calc";
+import { addMonthsISO, clientKey, formatISODate, todayISO } from "@/lib/dvs/calc";
 import { registerCommands } from "@/lib/dvs/commands";
 import { buildClients } from "@/lib/dvs/crm";
-import { copyText, shareText, whatsappUrl } from "@/lib/dvs/share";
+import { copyText, mailtoUrl, shareText, whatsappUrl } from "@/lib/dvs/share";
 import { buildCertPayload, linkForPayload } from "@/lib/dvs/sharelink";
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, tx, useTx } from "@/lib/dvs/tx";
@@ -15,7 +15,10 @@ import type { Job, ReportLang } from "@/lib/dvs/types";
 import { CustomerCard } from "../CustomerView";
 import { QrCode } from "../extras";
 import { Btn, controlClass, EmptyState, Field, Segment, SelectField, Toggle, WhatsAppIcon } from "../ui";
-import { EstimateDoc, InspectionDoc, InvoiceDoc, PlanDoc, ReceiptDoc, StatementDoc } from "./documents";
+import { EstimateDoc, InspectionDoc, InvoiceDoc, PlanDoc, ReceiptDoc, StatementDoc, ThanksDoc, WarrantyDoc } from "./documents";
+import { MessagesPanel } from "./MessagesPanel";
+import { estimateText, invoiceText, receiptText, statementText } from "./plaintext";
+import { docPrefs, invoiceNumber, pdfTitle, printAs } from "./prefs";
 import { copyCertLink, sendCertLinkOnWhatsApp } from "./linkActions";
 import { docJobs, openDocs, useDocs, type DocType } from "./state";
 import { d, LANG_OPTIONS } from "./strings";
@@ -68,6 +71,27 @@ registerCommands((lang) => {
       run: () => openDocs("plan"),
     },
     {
+      id: "docs-warranty",
+      group,
+      title: L("Warranty card", "תעודת אחריות"),
+      keywords: "guarantee workmanship parts אחריות",
+      run: () => openDocs("warranty", { jobId: job.id }),
+    },
+    {
+      id: "docs-thanks",
+      group,
+      title: L("Thank-you card", "כרטיס תודה"),
+      keywords: "card leave behind review referral תודה",
+      run: () => openDocs("thanks", { jobId: job.id }),
+    },
+    {
+      id: "docs-messages",
+      group,
+      title: L("Message library", "ספריית הודעות"),
+      keywords: "templates text sms whatsapp late weather review referral תבניות הודעות",
+      run: () => openDocs("messages", { jobId: job.id }),
+    },
+    {
       id: "docs-link-copy",
       group,
       title: L("Copy digital certificate link", "העתק קישור לתעודה דיגיטלית"),
@@ -95,7 +119,9 @@ export function DocsCenter() {
   return createPortal(<DocsOverlay key={nonce} />, document.body);
 }
 
-const NET_OPTIONS = [7, 15, 30] as const;
+const NET_OPTIONS = [0, 7, 15, 30] as const;
+const VALID_OPTIONS = [15, 30, 60] as const;
+const WARRANTY_OPTIONS = [6, 12, 24] as const;
 const TIER_LABEL = { basic: "tierBasic", plus: "tierPlus", landlord: "tierLandlord" } as const;
 
 function DocsOverlay() {
@@ -113,7 +139,13 @@ function DocsOverlay() {
   // Without an explicit job, a blank visit on screen gives way to the newest saved one.
   const [jobId, setJobId] = useState(() => initial.jobId ?? (isBlank(current) ? (archive[0]?.job.id ?? current.id) : current.id));
   const [issueDate, setIssueDate] = useState("");
-  const [net, setNet] = useState<number>(15);
+  const prefs = docPrefs(settings);
+  const patchSettings = useDvs((state) => state.patchSettings);
+  const savePrefs = (partial: Partial<typeof prefs>) => patchSettings({ docPrefs: { ...(settings.docPrefs ?? {}), ...partial } });
+  // Payment terms remember the last choice.
+  const net = prefs.netDays;
+  const setNet = (n: number) => savePrefs({ netDays: n });
+  const [allLangs, setAllLangs] = useState(false);
   const [clientId, setClientId] = useState(initial.clientKey ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -149,6 +181,14 @@ function DocsOverlay() {
 
   const plan = plans.find((item) => item.id === planId) ?? plans[0] ?? null;
 
+  const setRange = (preset: "year" | "12m" | "all") => {
+    if (!client) return;
+    if (preset === "year") setFrom(`${today.slice(0, 4)}-01-01`);
+    else if (preset === "12m") setFrom(addMonthsISO(today, -12));
+    else setFrom(client.firstVisit);
+    setTo(today > client.lastVisit ? today : client.lastVisit);
+  };
+
   const kinds: { id: DocType; label: string }[] = [
     { id: "invoice", label: L("Invoice", "חשבונית") },
     { id: "estimate", label: L("Estimate", "הצעת מחיר") },
@@ -156,7 +196,10 @@ function DocsOverlay() {
     { id: "statement", label: L("Statement", "דף חשבון") },
     { id: "plan", label: L("Plan", "תוכנית") },
     { id: "inspection", label: L("Inspection", "בדיקת תקן") },
+    { id: "warranty", label: L("Warranty", "אחריות") },
+    { id: "thanks", label: L("Thank-you card", "כרטיס תודה") },
     { id: "link", label: L("Digital link", "קישור דיגיטלי") },
+    { id: "messages", label: L("Messages", "הודעות") },
   ];
 
   let doc: ReactNode = null;
@@ -166,7 +209,17 @@ function DocsOverlay() {
   } else if (kind === "estimate" && job) {
     doc = <EstimateDoc job={job} settings={settings} lang={lang} issueDate={issueDate || job.serviceDate} />;
   } else if (kind === "receipt") {
-    if (job) doc = <ReceiptDoc job={job} settings={settings} lang={lang} />;
+    if (job && allLangs)
+      doc = (
+        <div className="space-y-6">
+          {(["en", "es", "he"] as const).map((code, index) => (
+            <div key={code} className={index > 0 ? "doc-page-break" : ""}>
+              <ReceiptDoc job={job} settings={settings} lang={code} />
+            </div>
+          ))}
+        </div>
+      );
+    else if (job) doc = <ReceiptDoc job={job} settings={settings} lang={lang} />;
     else
       empty = (
         <EmptyState
@@ -221,7 +274,40 @@ function DocsOverlay() {
       );
   } else if (kind === "link" && job) {
     doc = <LinkPreview job={job} lang={lang} includeNotes={includeNotes} />;
+  } else if (kind === "warranty" && job) {
+    doc = <WarrantyDoc job={job} settings={settings} lang={lang} months={prefs.warrantyMonths} />;
+  } else if (kind === "thanks" && job) {
+    doc = <ThanksDoc job={job} settings={settings} lang={lang} />;
+  } else if (kind === "messages" && job) {
+    empty = <MessagesPanel job={job} lang={lang} />;
   }
+
+  // Plain-text version for email / WhatsApp, and the PDF file name.
+  const issue = job ? issueDate || job.serviceDate : "";
+  let text = "";
+  let title = "";
+  if (job && kind === "invoice") {
+    text = invoiceText(job, settings, lang, issue, net);
+    title = pdfTitle([d(lang, "invoice"), invoiceNumber(job, settings), job.clientName]);
+  } else if (job && kind === "estimate") {
+    text = estimateText(job, settings, lang, issue);
+    title = pdfTitle([d(lang, "estimate"), job.id, job.clientName]);
+  } else if (job && kind === "receipt") {
+    text = receiptText(job, settings, lang);
+    title = pdfTitle([d(lang, "receipt"), job.id, job.clientName]);
+  } else if (client && kind === "statement") {
+    text = statementText(client.name, client.jobs, rangeFrom, rangeTo, settings, lang);
+    title = pdfTitle([d(lang, "statement"), client.name, rangeTo]);
+  } else if (job && kind === "warranty") {
+    title = pdfTitle([d(lang, "warrantyTitle"), job.id, job.clientName]);
+  } else if (job && kind === "inspection") {
+    title = pdfTitle([d(lang, "inspectionShort"), job.id, job.clientName]);
+  } else if (job && kind === "thanks") {
+    title = pdfTitle([d(lang, "thanksTitle"), job.clientName]);
+  } else if (plan && kind === "plan") {
+    title = pdfTitle([d(lang, "planAgreement"), plan.clientName]);
+  }
+  const textPhone = kind === "statement" ? (client?.phones[0] ?? "") : (job?.clientPhone ?? "");
 
   const jobLabel = (item: Job) =>
     [item.id, item.clientName.trim() || "—", formatISODate(item.serviceDate, localeOf(uiLang))].join(" · ") +
@@ -282,7 +368,45 @@ function DocsOverlay() {
                 <Segment value={lang} options={LANG_OPTIONS} onChange={setLang} />
               </Group>
 
-              {kind === "invoice" || kind === "estimate" || kind === "receipt" || kind === "inspection" || kind === "link" ? jobPicker : null}
+              {kind === "invoice" ||
+              kind === "estimate" ||
+              kind === "receipt" ||
+              kind === "inspection" ||
+              kind === "link" ||
+              kind === "warranty" ||
+              kind === "thanks" ||
+              kind === "messages"
+                ? jobPicker
+                : null}
+
+              {kind === "receipt" && job ? (
+                <Toggle
+                  on={allLangs}
+                  onChange={setAllLangs}
+                  label={L("All three languages", "בכל שלוש השפות")}
+                  hint={L("English, Spanish and Hebrew, one page each.", "אנגלית, ספרדית ועברית, עמוד לכל שפה.")}
+                />
+              ) : null}
+
+              {kind === "estimate" ? (
+                <Group label={L("Valid for", "בתוקף למשך")}>
+                  <Segment
+                    value={String(prefs.estimateDays)}
+                    options={VALID_OPTIONS.map((n) => ({ id: String(n), label: L("{n} days", "{n} ימים", { n }) }))}
+                    onChange={(value) => savePrefs({ estimateDays: Number(value) })}
+                  />
+                </Group>
+              ) : null}
+
+              {kind === "warranty" ? (
+                <Group label={L("Warranty length", "משך האחריות")}>
+                  <Segment
+                    value={String(prefs.warrantyMonths)}
+                    options={WARRANTY_OPTIONS.map((n) => ({ id: String(n), label: L("{n} months", "{n} חודשים", { n }) }))}
+                    onChange={(value) => savePrefs({ warrantyMonths: Number(value) })}
+                  />
+                </Group>
+              ) : null}
 
               {(kind === "invoice" || kind === "estimate") && job ? (
                 <Field label={kind === "invoice" ? L("Issue date", "תאריך הפקה") : L("Estimate date", "תאריך ההצעה")}>
@@ -300,7 +424,10 @@ function DocsOverlay() {
                 <Group label={L("Payment terms", "תנאי תשלום")}>
                   <Segment
                     value={String(net)}
-                    options={NET_OPTIONS.map((n) => ({ id: String(n), label: L("Net {n}", "שוטף +{n}", { n }) }))}
+                    options={NET_OPTIONS.map((n) => ({
+                      id: String(n),
+                      label: n === 0 ? L("On receipt", "מיידי") : L("Net {n}", "שוטף +{n}", { n }),
+                    }))}
                     onChange={(value) => setNet(Number(value))}
                   />
                 </Group>
@@ -324,6 +451,24 @@ function DocsOverlay() {
                       </option>
                     ))}
                   </SelectField>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ["year", L("This year", "השנה")],
+                        ["12m", L("Last 12 months", "12 חודשים אחרונים")],
+                        ["all", L("All time", "מההתחלה")],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setRange(id)}
+                        className="min-h-9 rounded-full border border-line bg-surface-2 px-3 text-xs font-semibold text-muted hover:text-fg"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label={L("From", "מתאריך")}>
                       <input
@@ -362,11 +507,22 @@ function DocsOverlay() {
               ) : null}
             </div>
 
-            {doc ? (
-              <Btn tone="accent" size="lg" className="w-full" onClick={() => window.print()}>
+            {doc && kind !== "link" ? (
+              <Btn tone="accent" size="lg" className="w-full" onClick={() => printAs(title)}>
                 <Printer className="size-4" />
                 {L("Print / Save PDF", "הדפסה / שמירה כ-PDF")}
               </Btn>
+            ) : doc ? (
+              <Btn tone="outline" className="w-full" onClick={() => printAs(title)}>
+                <Printer className="size-4" />
+                {L("Print / Save PDF", "הדפסה / שמירה כ-PDF")}
+              </Btn>
+            ) : null}
+
+            {text ? <TextActions text={text} subject={title} phone={textPhone} /> : null}
+
+            {kind === "invoice" || kind === "estimate" || kind === "statement" ? (
+              <DocSettings prefs={prefs} onSave={savePrefs} />
             ) : null}
           </aside>
 
@@ -376,6 +532,124 @@ function DocsOverlay() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The same document as plain text: copy it, email it, or send it on WhatsApp. */
+function TextActions({ text, subject, phone }: { text: string; subject: string; phone: string }) {
+  const L = useTx();
+  return (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <p className="mb-2 text-xs font-bold text-muted">{L("Send as text (email-friendly)", "שליחה כטקסט (מתאים לאימייל)")}</p>
+      <div className="grid grid-cols-3 gap-2">
+        <Btn
+          onClick={async () => {
+            if (await copyText(text)) toast.success(L("Text copied", "הטקסט הועתק"));
+            else toast.error(L("Could not copy", "ההעתקה נכשלה"));
+          }}
+        >
+          <Copy className="size-4" />
+          {L("Copy", "העתק")}
+        </Btn>
+        <a
+          href={mailtoUrl("", subject, text)}
+          className="inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 text-sm font-bold"
+        >
+          <Mail className="size-4" />
+          {L("Email", "אימייל")}
+        </a>
+        <a
+          href={whatsappUrl(phone, text)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 text-sm font-bold"
+        >
+          <WhatsAppIcon className="size-4" />
+          WhatsApp
+        </a>
+      </div>
+    </div>
+  );
+}
+
+type Prefs = ReturnType<typeof docPrefs>;
+
+/** Numbering, tax ID, invoice note and terms, saved with the business settings. */
+function DocSettings({ prefs, onSave }: { prefs: Prefs; onSave: (partial: Partial<Prefs>) => void }) {
+  const L = useTx();
+  const [draft, setDraft] = useState(prefs);
+  const dirty =
+    draft.invoicePrefix !== prefs.invoicePrefix ||
+    draft.taxId !== prefs.taxId ||
+    draft.invoiceNote !== prefs.invoiceNote ||
+    draft.invoiceTerms !== prefs.invoiceTerms;
+  return (
+    <details className="rounded-xl border border-line bg-surface p-4">
+      <summary className="flex cursor-pointer items-center gap-2 text-sm font-bold">
+        <Settings2 className="size-4 text-accent" />
+        {L("Document settings", "הגדרות מסמכים")}
+      </summary>
+      <div className="mt-3 space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={L("Invoice prefix", "קידומת חשבונית")}>
+            <input
+              dir="ltr"
+              className={controlClass}
+              maxLength={12}
+              placeholder="INV-"
+              value={draft.invoicePrefix}
+              onChange={(event) => setDraft({ ...draft, invoicePrefix: event.target.value })}
+            />
+          </Field>
+          <Field label={L("Tax ID / EIN", "מס׳ עוסק / EIN")}>
+            <input
+              dir="ltr"
+              className={controlClass}
+              maxLength={40}
+              placeholder="12-3456789"
+              value={draft.taxId}
+              onChange={(event) => setDraft({ ...draft, taxId: event.target.value })}
+            />
+          </Field>
+        </div>
+        <Field label={L("Note on every invoice", "הערה בכל חשבונית")}>
+          <textarea
+            dir="auto"
+            className={cn(controlClass, "h-20 py-2")}
+            maxLength={600}
+            placeholder={L("Thank you for keeping your home safe!", "תודה ששומרים על בית בטוח!")}
+            value={draft.invoiceNote}
+            onChange={(event) => setDraft({ ...draft, invoiceNote: event.target.value })}
+          />
+        </Field>
+        <Field label={L("Invoice terms", "תנאי חשבונית")}>
+          <textarea
+            dir="auto"
+            className={cn(controlClass, "h-24 py-2")}
+            maxLength={1200}
+            placeholder={L("A $25 fee applies to returned checks.", "צ׳ק חוזר כרוך בעמלה של 25$.")}
+            value={draft.invoiceTerms}
+            onChange={(event) => setDraft({ ...draft, invoiceTerms: event.target.value })}
+          />
+        </Field>
+        <Btn
+          tone="accent"
+          className="w-full"
+          disabled={!dirty}
+          onClick={() => {
+            onSave({
+              invoicePrefix: draft.invoicePrefix.trim(),
+              taxId: draft.taxId.trim(),
+              invoiceNote: draft.invoiceNote,
+              invoiceTerms: draft.invoiceTerms,
+            });
+            toast.success(L("Document settings saved", "הגדרות המסמכים נשמרו"));
+          }}
+        >
+          {L("Save", "שמור")}
+        </Btn>
+      </div>
+    </details>
   );
 }
 

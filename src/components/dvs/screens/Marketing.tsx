@@ -1,5 +1,5 @@
-import { Ban, Megaphone, Plus, QrCode as QrIcon, Send, Sparkles } from "lucide-react";
-import { useMemo } from "react";
+import { Ban, Megaphone, Plus, QrCode as QrIcon, Rocket, Search, Send, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
 import { formatISODate, money, moneyShort } from "@/lib/dvs/calc";
 import {
   SEGMENT_IDS,
@@ -17,13 +17,16 @@ import { localeOf, tx, useTx } from "@/lib/dvs/tx";
 import type { Campaign, Job } from "@/lib/dvs/types";
 import { CampaignDetail } from "../marketing/CampaignDetail";
 import { CampaignWizard } from "../marketing/CampaignWizard";
+import { GrowthTiles, GrowthTools } from "../marketing/GrowthTools";
+import { SeasonCalendar } from "../marketing/SeasonCalendar";
 import { OptOutSheet } from "../marketing/OptOutSheet";
 import { ReferralCard } from "../marketing/ReferralCard";
 import { SendQueue } from "../marketing/SendQueue";
 import { ChannelIcon, ProgressBar, channelLabel, statusLabel, statusTone } from "../marketing/labels";
-import { useMarketingUi } from "../marketing/state";
+import { useMarketingUi, type MarketingTool } from "../marketing/state";
 import { useAudience, useJobs } from "../marketing/useAudience";
-import { Badge, Btn, EmptyState, PageTitle, Section, StatCard } from "../ui";
+import { Badge, Btn, EmptyState, PageTitle, Section, Segment, StatCard, controlClass } from "../ui";
+import { cn } from "@/lib/cn";
 
 function go(then?: () => void) {
   useDvs.getState().setScreen("marketing");
@@ -74,6 +77,18 @@ registerCommands((lang) => {
       run: () => go(() => ui.setOptOuts(true)),
     },
   ];
+  const tools: [MarketingTool, string, string, string][] = [
+    ["reviews", "Review requests: who to ask", "בקשות ביקורת: את מי לשאול", "review google stars ask ביקורת"],
+    ["referrals", "Referral program and codes", "חבר מביא חבר וקודים", "referral code friend reward הפניה קוד"],
+    ["gbp", "Write a Google Business post", "כתוב פוסט ל-Google Business", "google business profile gbp post פוסט"],
+    ["caption", "Before/after photo caption", "כיתוב לתמונת לפני/אחרי", "instagram facebook caption social כיתוב"],
+    ["flyer", "Print a flyer or door hanger", "הדפס עלון או תליון דלת", "flyer door hanger print qr עלון תליון"],
+    ["neighbors", "Neighbor cards: we're on your street", "כרטיסי שכנים: אנחנו ברחוב שלכם", "neighbor street nextdoor door שכנים"],
+    ["results", "Campaign results table", "טבלת תוצאות קמפיינים", "results roi conversion revenue תוצאות"],
+  ];
+  for (const [tool, en, he, keywords] of tools) {
+    commands.push({ id: `marketing-tool-${tool}`, group, title: L(en, he), keywords, run: () => go(() => ui.setTool(tool)) });
+  }
   const sending = app.campaigns.find((c) => pendingIndex(c) >= 0 && progress(c).done > 0);
   if (sending) {
     commands.push({
@@ -99,6 +114,13 @@ export function MarketingScreen() {
 
   const kpis = useMemo(() => marketingKpis(campaigns, jobs), [campaigns, jobs]);
   const sorted = useMemo(() => [...campaigns].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [campaigns]);
+  const [listFilter, setListFilter] = useState<"all" | "active" | "done">("all");
+  const [query, setQuery] = useState("");
+  const shown = sorted.filter(
+    (c) =>
+      (listFilter === "all" || (listFilter === "done" ? c.status === "done" : c.status !== "done")) &&
+      (!query.trim() || `${c.name} ${c.message}`.toLowerCase().includes(query.trim().toLowerCase())),
+  );
   const clientNotes = useDvs((s) => s.clientNotes);
   const optOutCount = useMemo(() => clientNotes.filter((n) => n.doNotContact).length, [clientNotes]);
 
@@ -113,6 +135,7 @@ export function MarketingScreen() {
       <CampaignDetail />
       <ReferralCard />
       <OptOutSheet />
+      <GrowthTools />
     </>
   );
 
@@ -130,7 +153,13 @@ export function MarketingScreen() {
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <StatCard label={L("Campaigns sent", "קמפיינים שנשלחו")} value={kpis.campaigns} />
         <StatCard label={L("Messages sent", "הודעות שנשלחו")} value={kpis.messages} />
-        <StatCard label={L("Jobs booked", "עבודות שהוזמנו")} value={kpis.jobs} tone={kpis.jobs ? "ok" : "plain"} hint={L("within 90 days", "תוך 90 יום")} />
+        <StatCard
+          label={L("Jobs booked", "עבודות שהוזמנו")}
+          value={kpis.jobs}
+          tone={kpis.jobs ? "ok" : "plain"}
+          hint={kpis.messages ? L("{pct}% of messages · 90 days", "{pct}% מההודעות · 90 יום", { pct: Math.round((kpis.jobs / kpis.messages) * 1000) / 10 }) : L("within 90 days", "תוך 90 יום")}
+          onClick={kpis.messages ? () => ui.setTool("results") : undefined}
+        />
         <StatCard label={L("Revenue", "הכנסה")} value={<span dir="ltr">{moneyShort(kpis.revenue)}</span>} tone="accent" hint={L("attributed", "מיוחס לקמפיינים")} />
       </div>
 
@@ -154,6 +183,12 @@ export function MarketingScreen() {
           </Btn>
         </div>
       ) : null}
+
+      <Section title={L("Grow", "צמיחה")} icon={<Rocket />}>
+        <GrowthTiles />
+      </Section>
+
+      <SeasonCalendar />
 
       <Section title={L("Audiences", "קהלים")}>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -191,13 +226,35 @@ export function MarketingScreen() {
             action={newBtn}
           />
         ) : (
+          <>
+          {sorted.length > 3 ? (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <Segment
+                label={L("Show", "הצג")}
+                value={listFilter}
+                onChange={setListFilter}
+                options={[
+                  { id: "all", label: `${L("All", "הכל")} ${sorted.length}` },
+                  { id: "active", label: `${L("In progress", "בתהליך")} ${sorted.filter((c) => c.status !== "done").length}` },
+                  { id: "done", label: `${L("Done", "הסתיימו")} ${sorted.filter((c) => c.status === "done").length}` },
+                ]}
+              />
+              <label className="relative min-w-40 flex-1">
+                <span className="sr-only">{L("Search campaigns", "חיפוש קמפיינים")}</span>
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+                <input type="search" className={cn(controlClass, "h-11 ps-9")} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={L("Search", "חיפוש")} />
+              </label>
+            </div>
+          ) : null}
+          {shown.length === 0 ? <p className="py-4 text-center text-sm text-muted">{L("No campaigns match.", "אין קמפיינים מתאימים.")}</p> : null}
           <ul className="grid gap-2 lg:grid-cols-2">
-            {sorted.map((c) => (
+            {shown.map((c) => (
               <li key={c.id} className="min-w-0">
                 <CampaignRow campaign={c} jobs={jobs} locale={locale} />
               </li>
             ))}
           </ul>
+          </>
         )}
       </Section>
 
@@ -247,6 +304,7 @@ function CampaignRow({ campaign, jobs, locale }: { campaign: Campaign; jobs: Job
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate font-bold">{campaign.name}</span>
           <Badge tone={statusTone(campaign.status)}>{statusLabel(lang, campaign.status)}</Badge>
+          {campaign.messageB?.trim() ? <Badge tone="navy">A/B</Badge> : null}
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           <ChannelIcon channel={campaign.channel} className="size-3.5" />

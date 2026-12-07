@@ -1,15 +1,15 @@
 import { toast } from "sonner";
 import { TERMINATIONS } from "@/lib/dvs/content";
 import { download } from "@/lib/dvs/exporters";
-import { buildCalendar, icsFileName, type CalendarText } from "@/lib/dvs/ics";
-import { formatTime, newAppointment, nextFreeSlot } from "@/lib/dvs/scheduling";
+import { buildCalendar, icsFileName, parseCalendar, type CalendarText } from "@/lib/dvs/ics";
+import { formatTime, newAppointment, nextFreeSlot, slotOptions } from "@/lib/dvs/scheduling";
 import { smsUrl, whatsappUrl } from "@/lib/dvs/share";
 import { DEFAULT_TEMPLATES, useDvs } from "@/lib/dvs/store";
 import { apptVars, fillTemplate } from "@/lib/dvs/templates";
 import { localeOf, tx } from "@/lib/dvs/tx";
 import type { Appointment, ApptStatus, MessageTemplate, Settings, UiLang } from "@/lib/dvs/types";
 
-export type Tone = "plain" | "accent" | "ok" | "danger" | "warn";
+export type Tone = "plain" | "accent" | "ok" | "danger" | "warn" | "navy";
 
 const STATUS_COPY: Record<ApptStatus, [string, string]> = {
   booked: ["Booked", "נקבע"],
@@ -29,7 +29,7 @@ export const STATUS_TONE: Record<ApptStatus, Tone> = {
   booked: "plain",
   confirmed: "ok",
   enroute: "accent",
-  done: "ok",
+  done: "navy",
   cancelled: "danger",
   noshow: "warn",
 };
@@ -39,7 +39,7 @@ export const STATUS_BLOCK: Record<ApptStatus, string> = {
   booked: "border-s-faint bg-surface-2",
   confirmed: "border-s-ok bg-ok-soft",
   enroute: "border-s-accent bg-accent-soft",
-  done: "border-s-ok bg-surface-2 opacity-70",
+  done: "border-s-navy bg-surface-2 opacity-70",
   cancelled: "border-s-danger bg-danger-soft opacity-60 line-through",
   noshow: "border-s-warn bg-warn-soft opacity-70",
 };
@@ -48,7 +48,7 @@ export const STATUS_DOT: Record<ApptStatus, string> = {
   booked: "bg-faint",
   confirmed: "bg-ok",
   enroute: "bg-accent",
-  done: "bg-ok",
+  done: "bg-navy",
   cancelled: "bg-danger",
   noshow: "bg-warn",
 };
@@ -99,6 +99,31 @@ export function openMessage(channel: Channel, phone: string, text: string) {
 /* Calendar export                                                     */
 /* ------------------------------------------------------------------ */
 
+/** Reads an .ics file into appointments; ones exported from this app update in place. */
+export async function importIcs(file: File, lang: UiLang) {
+  const text = await file.text();
+  const found = parseCalendar(text);
+  if (found.length === 0) {
+    toast.error(tx(lang, "No events found in that file.", "לא נמצאו אירועים בקובץ."));
+    return 0;
+  }
+  const state = useDvs.getState();
+  let added = 0;
+  let updated = 0;
+  for (const appt of found) {
+    const existing = state.appointments.find((a) => a.id === appt.id);
+    if (existing) {
+      state.upsert("appointments", { ...existing, date: appt.date, time: appt.time, durationMin: appt.durationMin });
+      updated += 1;
+    } else if (!state.appointments.some((a) => a.date === appt.date && a.time === appt.time && a.clientName === appt.clientName)) {
+      state.upsert("appointments", appt);
+      added += 1;
+    }
+  }
+  toast.success(tx(lang, "{a} added, {u} updated", "{a} נוספו, {u} עודכנו", { a: added, u: updated }));
+  return added + updated;
+}
+
 export function calendarText(lang: UiLang): CalendarText {
   return {
     title: (appt) => `${tx(lang, "Dryer vent", "ניקוי פתח מייבש")}: ${appt.clientName.trim() || tx(lang, "Client", "לקוח")}`,
@@ -119,7 +144,7 @@ export function exportIcs(appts: Appointment[], lang: UiLang, fileBase: string) 
     return;
   }
   const settings = useDvs.getState().settings;
-  download(icsFileName(fileBase), buildCalendar(appts, calendarText(lang), settings.businessName || "DVS Schedule"), "text/calendar");
+  download(icsFileName(fileBase), buildCalendar(appts, calendarText(lang), settings.businessName || "DVS Schedule", 60), "text/calendar");
   toast.success(tx(lang, "{n} appointments exported", "{n} תורים יוצאו", { n: appts.length }));
 }
 
@@ -129,10 +154,7 @@ export function draftOn(date: string, prefill: Partial<Appointment> = {}) {
   const duration = prefill.durationMin ?? Math.max(30, state.settings.slotMinutes || 60);
   const time =
     prefill.time ??
-    nextFreeSlot(state.appointments, date, duration, {
-      dayStart: state.settings.dayStart,
-      slotMinutes: state.settings.slotMinutes,
-    }) ??
+    nextFreeSlot(state.appointments, date, duration, slotOptions(state.settings, date)) ??
     state.settings.dayStart ??
     "09:00";
   return newAppointment({ durationMin: duration, ...prefill, date, time });

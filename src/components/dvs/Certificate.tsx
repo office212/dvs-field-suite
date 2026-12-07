@@ -11,7 +11,8 @@ import {
   totals,
 } from "@/lib/dvs/calc";
 import { t } from "@/lib/dvs/i18n";
-import { jobMetrics } from "@/lib/dvs/report";
+import { dryerMakeModel, extraAirLines, jobMetrics } from "@/lib/dvs/report";
+import { photoKey } from "@/lib/dvs/photos";
 import type { Job, ReportLang, Settings } from "@/lib/dvs/types";
 import { QrCode } from "./extras";
 import { readInspection, scoreInspection, SEVERITY_LABEL, VERDICT_LABEL } from "@/lib/dvs/inspection";
@@ -91,6 +92,7 @@ export function Certificate({
           <p className="text-sm">
             <span className="font-semibold">{t(lang, "appliance")}: </span>
             {byId(DRYERS, job.dryer)?.name[lang]}
+            {dryerMakeModel(job) ? <span className="text-paper-muted"> · <bdi>{dryerMakeModel(job)}</bdi></span> : null}
           </p>
           <p className="text-sm">
             <span className="font-semibold">{t(lang, "dedShort")}: </span>
@@ -104,6 +106,15 @@ export function Certificate({
               <span className="font-mono">{job.coPpm} ppm</span>
             </p>
           ) : null}
+          {extraAirLines(job, lang).map((line) => {
+            const [head, ...rest] = line.split(": ");
+            return (
+              <p key={line} className="text-sm">
+                <span className="font-semibold">{head}: </span>
+                <span className="font-mono">{rest.join(": ")}</span>
+              </p>
+            );
+          })}
         </div>
       </div>
 
@@ -131,8 +142,8 @@ export function Certificate({
 
       {photos ? (
         <div className="space-y-3 px-4 pb-4">
-          <PhotoGrid photos={job.photoBefore} label={t(lang, "beforePhoto")} />
-          <PhotoGrid photos={job.photoAfter} label={t(lang, "afterPhoto")} />
+          <PhotoGrid photos={job.photoBefore} label={t(lang, "beforePhoto")} notes={job.photoNotes} />
+          <PhotoGrid photos={job.photoAfter} label={t(lang, "afterPhoto")} notes={job.photoNotes} />
         </div>
       ) : null}
 
@@ -267,7 +278,7 @@ function List({ title, items, empty }: { title: string; items: string[]; empty: 
   );
 }
 
-function PhotoGrid({ photos, label }: { photos: string[]; label: string }) {
+function PhotoGrid({ photos, label, notes }: { photos: string[]; label: string; notes?: Record<string, string> }) {
   if (photos.length === 0) return null;
   return (
     <figure>
@@ -275,14 +286,15 @@ function PhotoGrid({ photos, label }: { photos: string[]; label: string }) {
         {label} · {photos.length}
       </figcaption>
       <div className="cert-photos grid grid-cols-4 gap-1.5">
-        {photos.map((src, index) => (
-          <img
-            key={index}
-            src={src}
-            alt=""
-            className="h-20 w-full rounded-md border border-paper-line object-cover"
-          />
-        ))}
+        {photos.map((src, index) => {
+          const caption = notes?.[photoKey(src)];
+          return (
+            <div key={index} className="min-w-0">
+              <img src={src} alt={caption ?? ""} className="h-20 w-full rounded-md border border-paper-line object-cover" />
+              {caption ? <p className="mt-0.5 line-clamp-2 text-[10px] leading-tight text-paper-muted">{caption}</p> : null}
+            </div>
+          );
+        })}
       </div>
     </figure>
   );

@@ -1,11 +1,12 @@
-import { BellRing, CalendarDays, ChevronLeft, ChevronRight, Download, Map as MapIcon, MapPinned, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { BellRing, CalendarDays, ChevronLeft, ChevronRight, Download, Keyboard, Map as MapIcon, MapPinned, Plus, Upload } from "lucide-react";
+import { useCallback, useMemo, useRef } from "react";
 import { formatMonthYear, todayISO } from "@/lib/dvs/calc";
 import {
   addDaysISO,
   addMonthsClamped,
   apptsBetween,
   holdsSlot,
+  APPT_STATUSES,
   rangeStats,
   weekDays,
 } from "@/lib/dvs/scheduling";
@@ -15,9 +16,11 @@ import type { UiLang } from "@/lib/dvs/types";
 import { BookingButtons, BookingSheets } from "../booking/BookingSheets";
 import { DayMapCard, openRoute, RouteSheets } from "../route";
 import { ApptEditor } from "../schedule/Editor";
-import { ApptSheet } from "../schedule/ApptSheet";
+import { ApptSheet, ReasonSheet } from "../schedule/ApptSheet";
+import { HoursCard, MiniMonth, TimeOffSheet, WaitlistSheet } from "../schedule/Planner";
+import { useScheduleKeys } from "../schedule/keys";
 import { upcomingAppointments } from "../schedule/commands";
-import { dayLabel, draftOn, exportIcs } from "../schedule/common";
+import { dayLabel, draftOn, exportIcs, importIcs, STATUS_DOT, statusLabel } from "../schedule/common";
 import { useScheduleUi, type ScheduleView } from "../schedule/state";
 import { DueList, remindersQueue, RemindersSheet, RouteSheet } from "../schedule/Tools";
 import { AgendaView, DayView, MonthView, WeekView } from "../schedule/Views";
@@ -86,10 +89,18 @@ export function ScheduleScreen() {
   const weekFrom = weekDays(cursor)[0];
   const stats = useMemo(() => rangeStats(appointments, weekFrom, addDaysISO(weekFrom, 6)), [appointments, weekFrom]);
   const reminders = useMemo(() => remindersQueue(appointments).length, [appointments]);
-  const onCursorDay = appointments.filter((appt) => appt.date === cursor && holdsSlot(appt)).length;
   const isCurrent = from <= today && today <= to;
 
   const hours = Math.round((stats.bookedMinutes / 60) * 10) / 10;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const shift = useCallback((dir: -1 | 1) => setCursor(shiftCursor(view, cursor, dir)), [view, cursor, setCursor]);
+  useScheduleKeys(shift);
+  const waitlist = useDvs((s) => s.settings.waitlist?.length ?? 0);
+  const noShowRate = useMemo(() => {
+    const from = addDaysISO(today, -90);
+    const past = apptsBetween(appointments, from, addDaysISO(today, -1)).filter((a) => a.status === "done" || a.status === "noshow");
+    return past.length >= 5 ? Math.round((past.filter((a) => a.status === "noshow").length / past.length) * 100) : null;
+  }, [appointments, today]);
   const views: { id: ScheduleView; label: string }[] = [
     { id: "day", label: L("Day", "יום") },
     { id: "week", label: L("Week", "שבוע") },
@@ -99,6 +110,7 @@ export function ScheduleScreen() {
 
   const side = (
     <div className="space-y-3">
+      {view !== "month" ? <MiniMonth cursor={cursor} onPick={(iso) => setCursor(iso)} /> : null}
       <DayMapCard date={cursor} />
       <Section title={L("Day tools", "כלים ליום")}>
         <div className="grid gap-2">
@@ -126,8 +138,24 @@ export function ScheduleScreen() {
               {L("All upcoming", "כל הבאים")}
             </Btn>
           </div>
+          <Btn size="sm" className="h-11" tone="ghost" onClick={() => fileRef.current?.click()}>
+            <Upload className="size-4" />
+            {L("Import calendar (.ics)", "ייבוא יומן (.ics)")}
+          </Btn>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".ics,text/calendar"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void importIcs(file, lang);
+            }}
+          />
         </div>
       </Section>
+      <HoursCard />
       <DueList />
     </div>
   );
@@ -160,7 +188,19 @@ export function ScheduleScreen() {
           value={stats.confirmedPct === null ? "—" : `${stats.confirmedPct}%`}
           tone={stats.confirmedPct !== null && stats.confirmedPct < 50 ? "warn" : "ok"}
         />
-        <StatCard label={L("No-shows", "לא הגיעו")} value={stats.noShows} tone={stats.noShows ? "danger" : "plain"} />
+        <StatCard
+          label={L("No-shows", "לא הגיעו")}
+          value={stats.noShows}
+          tone={stats.noShows ? "danger" : "plain"}
+          hint={
+            noShowRate !== null
+              ? L("{n}% over 90 days", "{n}% ב־90 יום", { n: noShowRate })
+              : waitlist
+                ? L("{n} on the waitlist", "{n} בהמתנה", { n: waitlist })
+                : undefined
+          }
+          onClick={waitlist ? () => openPanel("waitlist") : undefined}
+        />
       </div>
 
       {/* View switch + date navigation */}
@@ -201,17 +241,34 @@ export function ScheduleScreen() {
 
       <div className={view === "week" ? "space-y-4" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]"}>
         <div className="min-w-0">
-          {view === "day" && (
-            <>
-              {onCursorDay > 0 && (
-                <p className="mb-2 text-sm text-muted">{L("{n} on the books", "{n} ביומן", { n: onCursorDay })}</p>
-              )}
-              <DayView date={cursor} />
-            </>
-          )}
+          {view === "day" && <DayView date={cursor} />}
           {view === "week" && <WeekView date={cursor} />}
           {view === "month" && <MonthView date={cursor} />}
           {view === "agenda" && <AgendaView date={cursor} />}
+          {/* Colour key, and the keyboard keys on wide screens */}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            {APPT_STATUSES.map((status) => (
+              <span key={status} className="inline-flex items-center gap-1">
+                <span className={`size-2 rounded-full ${STATUS_DOT[status]}`} aria-hidden="true" />
+                {statusLabel(lang, status)}
+              </span>
+            ))}
+            <span className="hidden w-full flex-wrap items-center gap-x-2 text-faint lg:flex">
+              <Keyboard className="size-3.5" />
+              <span className="whitespace-nowrap">
+                <kbd dir="ltr" className="font-mono">← →</kbd> {L("move", "הזזה")}
+              </span>
+              <span className="whitespace-nowrap">
+                <kbd className="font-mono">T</kbd> {L("today", "היום")}
+              </span>
+              <span className="whitespace-nowrap">
+                <kbd className="font-mono">D W M</kbd> {L("views", "תצוגות")}
+              </span>
+              <span className="whitespace-nowrap">
+                <kbd className="font-mono">B</kbd> {L("block time", "חסימה")}
+              </span>
+            </span>
+          </div>
         </div>
         {side}
       </div>
@@ -220,6 +277,9 @@ export function ScheduleScreen() {
       <ApptSheet />
       <RouteSheet date={cursor} />
       <RemindersSheet />
+      <ReasonSheet />
+      <TimeOffSheet date={cursor} />
+      <WaitlistSheet date={cursor} />
       <BookingSheets />
       <RouteSheets />
     </div>

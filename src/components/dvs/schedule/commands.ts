@@ -56,6 +56,27 @@ registerCommands((lang) => {
       },
     },
     {
+      id: "sched-timeoff",
+      group,
+      title: L("Block time off", "חסימת זמן / חופש"),
+      keywords: "day off vacation lunch block unavailable holiday חופש חסימה",
+      run: () => {
+        app.setScreen("schedule");
+        ui.openPanel("timeoff");
+      },
+    },
+    {
+      id: "sched-waitlist",
+      group,
+      title: L("Waitlist", "רשימת המתנה"),
+      keywords: "waitlist waiting earlier slot cancellation המתנה",
+      hint: app.settings.waitlist?.length ? String(app.settings.waitlist.length) : undefined,
+      run: () => {
+        app.setScreen("schedule");
+        ui.openPanel("waitlist");
+      },
+    },
+    {
       id: "sched-ics",
       group,
       title: L("Export calendar (.ics)", "ייצוא יומן (.ics)"),

@@ -3,7 +3,8 @@ import { todayISO } from "@/lib/dvs/calc";
 import type { Appointment } from "@/lib/dvs/types";
 
 export type ScheduleView = "day" | "week" | "month" | "agenda";
-export type SchedulePanel = null | "route" | "reminders";
+export type SchedulePanel = null | "route" | "reminders" | "timeoff" | "waitlist";
+export type DayDensity = "comfy" | "compact";
 
 /**
  * View state for the Schedule screen. Kept outside the persisted app store
@@ -18,6 +19,12 @@ type ScheduleUi = {
   /** Appointment whose quick-actions sheet is open. */
   openId: string | null;
   panel: SchedulePanel;
+  /** Day timeline zoom. */
+  density: DayDensity;
+  /** Appointment waiting on a cancel / no-show reason. */
+  reasonFor: { id: string; status: "cancelled" | "noshow" } | null;
+  setDensity: (density: DayDensity) => void;
+  askReason: (reasonFor: { id: string; status: "cancelled" | "noshow" } | null) => void;
   setView: (view: ScheduleView) => void;
   setCursor: (cursor: string) => void;
   showDay: (date: string) => void;
@@ -33,6 +40,10 @@ export const useScheduleUi = create<ScheduleUi>()((set) => ({
   editing: null,
   openId: null,
   panel: null,
+  density: "comfy",
+  reasonFor: null,
+  setDensity: (density) => set({ density }),
+  askReason: (reasonFor) => set({ reasonFor }),
   setView: (view) => set({ view }),
   setCursor: (cursor) => set({ cursor }),
   showDay: (date) => set({ view: "day", cursor: date }),

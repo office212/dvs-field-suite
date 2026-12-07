@@ -10,7 +10,9 @@ export type MoneyIntent =
   | { kind: "tab"; tab: MoneyTab }
   | { kind: "expense" }
   | { kind: "mileage" }
-  | { kind: "pnl-month" };
+  | { kind: "pnl-month" }
+  | { kind: "cash" }
+  | { kind: "taxes" };
 
 let pending: MoneyIntent | null = null;
 const listeners = new Set<() => void>();
