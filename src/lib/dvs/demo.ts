@@ -1,5 +1,6 @@
 import { addMonthsISO, isoFromDate, todayISO } from "./calc";
 import { registerCommands } from "./commands";
+import { demoInspection } from "./inspection";
 import { markAccepted, markDeclined, markSent, newProposal, type ProposalKind } from "./proposals";
 import { freshJob, useDvs } from "./store";
 import { tx } from "./tx";
@@ -146,6 +147,10 @@ export function buildDemo() {
     }
   }
   jobs.sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+  // A couple of recent visits with a full code inspection, so the report and certificate block have data.
+  for (const entry of jobs.filter((item) => item.job.hazards.length >= 2 && item.job.payStatus !== "estimate").slice(0, 2)) {
+    entry.job = { ...entry.job, inspection: demoInspection(entry.savedAt) };
+  }
 
   const today = todayISO();
   const appointments: Appointment[] = [];
