@@ -48,7 +48,7 @@ care whether there's signal.
 
 ## A day with it
 
-**7:40, in the van.** The *Today* screen has the four appointments, which one is next and
+**7:40 am, in the van.** The *Today* screen has the four appointments, which one is next and
 how long until it starts, who still owes money, whose annual cleaning comes due this month,
 and the warning that you're down to one foil-tape roll. One tap sends *"on my way, about 20
 minutes"* on WhatsApp.
@@ -77,7 +77,7 @@ findings, work, photos, the signature and a QR code for your Google review page.
 to PDF, send the summary on WhatsApp or SMS, or copy a plain note for Housecall Pro. The
 review ask goes out tomorrow.
 
-**18:00, office.** *Money* shows what came in, who owes what and for how long, the van's
+**6:00 pm, back at the office.** *Money* shows what came in, who owes what and for how long, the van's
 gas and tolls, and the month's profit against your goal. *Insights* shows which borough
 pays best and how often you find foil hose (so you know to keep transitions on the shelf).
 

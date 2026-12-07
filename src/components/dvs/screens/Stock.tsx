@@ -260,7 +260,7 @@ export function StockScreen() {
           title={L("Shopping list", "רשימת קניות")}
           action={
             stock.length > 0 ? (
-              <Btn size="sm" tone="ghost" onClick={exportCsv}>
+              <Btn tone="ghost" onClick={exportCsv}>
                 <Download className="size-4" />
                 CSV
               </Btn>
