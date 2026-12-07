@@ -239,6 +239,16 @@ const TOWNS: [string, string][] = [
 ];
 
 const CONTACT_KEY = "dvs-booking-contact";
+const LANG_KEY = "dvs-booking-lang";
+
+function readLang(): ReportLang | null {
+  try {
+    const value = localStorage.getItem(LANG_KEY);
+    return value === "en" || value === "es" || value === "he" ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 type SavedContact = { name: string; phone: string; address: string; unit: string };
 
@@ -312,7 +322,8 @@ export function BookingCard({
   onLang?: (lang: ReportLang) => void;
 }) {
   const [initial] = useState(() => (preview ? null : readDraft(data)));
-  const [lang, setLang] = useState<ReportLang>(initial?.lang ?? data.l);
+  // A returning customer gets the language they picked last time on this phone.
+  const [lang, setLang] = useState<ReportLang>(initial?.lang ?? (preview ? null : readLang()) ?? data.l);
   const [step, setStep] = useState(initial?.step ?? 0);
   const [form, setForm] = useState<Form>(initial?.form ?? EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
@@ -331,7 +342,13 @@ export function BookingCard({
 
   useEffect(() => {
     onLang?.(lang);
-  }, [lang, onLang]);
+    if (preview) return;
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      /* private mode */
+    }
+  }, [lang, onLang, preview]);
 
   useEffect(() => {
     if (preview) return;
@@ -752,6 +769,17 @@ export function BookingCard({
               <ReviewRow label={L("services")} onEdit={() => goTo(0)} editLabel={L("edit")}>
                 {pickedServices.length ? pickedServices.map((svc) => serviceName(svc, lang)).join(", ") : "—"}
               </ReviewRow>
+              {estimate > 0 ? (
+                <div className="px-4 py-3">
+                  <dt className="sr-only">{D("bkFromTotal", { price: "" })}</dt>
+                  <dd>
+                    <span className="font-bold">
+                      <bdi>{D("bkFromTotal", { price: money(estimate) })}</bdi>
+                    </span>
+                    <span className="block text-xs text-paper-muted">{D("bkPriceNote")}</span>
+                  </dd>
+                </div>
+              ) : null}
               <ReviewRow label={L("when")} onEdit={() => goTo(1)} editLabel={L("edit")}>
                 {request.w ? (
                   <>

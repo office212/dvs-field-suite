@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
-import { addMonthsISO, clientKey, formatISODate, todayISO } from "@/lib/dvs/calc";
+import { addMonthsISO, clientKey, formatISODate, money, todayISO } from "@/lib/dvs/calc";
 import { registerCommands } from "@/lib/dvs/commands";
 import { buildClients } from "@/lib/dvs/crm";
 import { copyText, mailtoUrl, shareText, whatsappUrl } from "@/lib/dvs/share";
@@ -17,7 +17,7 @@ import { QrCode } from "../extras";
 import { Btn, controlClass, EmptyState, Field, Segment, SelectField, Toggle, WhatsAppIcon } from "../ui";
 import { EstimateDoc, InspectionDoc, InvoiceDoc, PlanDoc, ReceiptDoc, StatementDoc, ThanksDoc, WarrantyDoc } from "./documents";
 import { MessagesPanel } from "./MessagesPanel";
-import { estimateText, invoiceText, receiptText, statementText } from "./plaintext";
+import { estimateText, invoiceText, receiptText, statementText, thanksText, warrantyText } from "./plaintext";
 import { docPrefs, invoiceNumber, pdfTitle, printAs } from "./prefs";
 import { copyCertLink, sendCertLinkOnWhatsApp } from "./linkActions";
 import { docJobs, openDocs, useDocs, type DocType } from "./state";
@@ -181,6 +181,26 @@ function DocsOverlay() {
 
   const plan = plans.find((item) => item.id === planId) ?? plans[0] ?? null;
 
+  // The digital link for this job, printed as a QR on invoices and estimates.
+  const [onlineUrl, setOnlineUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!job || (kind !== "invoice" && kind !== "estimate")) return;
+    let cancelled = false;
+    const payload = buildCertPayload(job, settings, lang);
+    if (kind === "estimate") {
+      payload.k = "e";
+      payload.p = "e";
+      delete payload.py;
+    }
+    void linkForPayload(payload).then((url) => {
+      if (!cancelled) setOnlineUrl(url);
+    });
+    return () => {
+      cancelled = true;
+      setOnlineUrl(undefined);
+    };
+  }, [job, settings, lang, kind]);
+
   const setRange = (preset: "year" | "12m" | "all") => {
     if (!client) return;
     if (preset === "year") setFrom(`${today.slice(0, 4)}-01-01`);
@@ -205,9 +225,18 @@ function DocsOverlay() {
   let doc: ReactNode = null;
   let empty: ReactNode = null;
   if (kind === "invoice" && job) {
-    doc = <InvoiceDoc job={job} settings={settings} lang={lang} issueDate={issueDate || job.serviceDate} netDays={net} />;
+    doc = (
+      <InvoiceDoc
+        job={job}
+        settings={settings}
+        lang={lang}
+        issueDate={issueDate || job.serviceDate}
+        netDays={net}
+        onlineUrl={job.payStatus === "paid" ? undefined : onlineUrl}
+      />
+    );
   } else if (kind === "estimate" && job) {
-    doc = <EstimateDoc job={job} settings={settings} lang={lang} issueDate={issueDate || job.serviceDate} />;
+    doc = <EstimateDoc job={job} settings={settings} lang={lang} issueDate={issueDate || job.serviceDate} onlineUrl={onlineUrl} />;
   } else if (kind === "receipt") {
     if (job && allLangs)
       doc = (
@@ -299,15 +328,29 @@ function DocsOverlay() {
     text = statementText(client.name, client.jobs, rangeFrom, rangeTo, settings, lang);
     title = pdfTitle([d(lang, "statement"), client.name, rangeTo]);
   } else if (job && kind === "warranty") {
+    text = warrantyText(job, settings, lang, prefs.warrantyMonths);
     title = pdfTitle([d(lang, "warrantyTitle"), job.id, job.clientName]);
   } else if (job && kind === "inspection") {
     title = pdfTitle([d(lang, "inspectionShort"), job.id, job.clientName]);
   } else if (job && kind === "thanks") {
+    text = thanksText(job, settings, lang);
     title = pdfTitle([d(lang, "thanksTitle"), job.clientName]);
   } else if (plan && kind === "plan") {
     title = pdfTitle([d(lang, "planAgreement"), plan.clientName]);
   }
   const textPhone = kind === "statement" ? (client?.phones[0] ?? "") : (job?.clientPhone ?? "");
+
+  // Ctrl/Cmd+P prints with the document's own file name, like the button.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        printAs(title);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [title]);
 
   const jobLabel = (item: Job) =>
     [item.id, item.clientName.trim() || "—", formatISODate(item.serviceDate, localeOf(uiLang))].join(" · ") +
@@ -721,6 +764,15 @@ function LinkControls({
           label={L("Include technician notes", "כלול הערות טכנאי")}
           hint={L("Off by default: notes can be internal.", "כבוי כברירת מחדל: הערות עשויות להיות פנימיות.")}
         />
+      ) : null}
+      {payload.py && payload.m ? (
+        <p className="rounded-lg bg-ok-soft px-3 py-2 text-xs font-semibold text-ok">
+          {L(
+            "Includes your pay links, so the client can pay the {amount} balance from the page.",
+            "כולל את קישורי התשלום שלך, כך שהלקוח יכול לשלם את היתרה של {amount} מהדף.",
+            { amount: money(payload.m.b) },
+          )}
+        </p>
       ) : null}
       {!job.showPricing ? (
         <p className="text-xs text-faint">

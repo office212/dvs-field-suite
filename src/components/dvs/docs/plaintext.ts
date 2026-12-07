@@ -70,7 +70,7 @@ const fmt = (iso: string, lang: ReportLang) => formatISODate(iso, DOC_LOCALES[la
 export function invoiceText(job: Job, settings: Settings, lang: ReportLang, issueDate: string, netDays: number) {
   const L = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
   const number = invoiceNumber(job, settings);
-  const { received, owed } = jobBalance(job);
+  const { received, owed } = jobBalance(job.payStatus === "estimate" ? { ...job, payStatus: "due" } : job);
   const paid = job.payStatus === "paid";
   const due = addDaysISO(issueDate, netDays);
   const out = [
@@ -164,4 +164,36 @@ export function statementText(name: string, jobs: Job[], from: string, to: strin
 export function nextDueText(job: Job, settings: Settings, lang: ReportLang) {
   const next = addMonthsISO(job.serviceDate, settings.reminderMonths > 0 ? settings.reminderMonths : 12);
   return d(lang, "thanksNext", { date: new Date(`${next}T12:00:00`).toLocaleDateString(DOC_LOCALES[lang], { month: "long", year: "numeric" }) });
+}
+
+export function warrantyText(job: Job, settings: Settings, lang: ReportLang, months: number) {
+  const L = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
+  const biz = settings.businessName.trim() || COMPANY.name;
+  const out = [
+    ...header(settings, `${L("warrantyTitle")} W-${job.id}`),
+    line(L("serviceDate"), fmt(job.serviceDate, lang)),
+    line(L("warrantyThrough"), `${fmt(addMonthsISO(job.serviceDate, months), lang)} (${L("warrantyLength", { n: months })})`),
+    "",
+    L("warrantyIntro", { biz }),
+    "",
+    `${L("warrantyCovers")}: ${L("warrantyCoversBody")}`,
+    "",
+    `${L("warrantyExcludes")}: ${L("warrantyExcludesBody")}`,
+    "",
+    `${L("warrantyClaim")}: ${L("warrantyClaimBody", { phone: settings.phone.trim() || "—" })}`,
+  ];
+  return [...out, ...footer(settings, lang)].join("\n");
+}
+
+export function thanksText(job: Job, settings: Settings, lang: ReportLang) {
+  const first = job.clientName.trim().split(/\s+/)[0] ?? "";
+  const out = [
+    d(lang, "thanksTitle"),
+    first ? d(lang, "thanksBody", { name: first }) : d(lang, "thanksBodyAnon"),
+    nextDueText(job, settings, lang),
+    d(lang, "thanksTips"),
+  ];
+  if (settings.reviewLink.trim()) out.push("", `${d(lang, "thanksReview")}: ${settings.reviewLink.trim()}`);
+  out.push("", `— ${[settings.techName.trim(), settings.businessName.trim() || COMPANY.name].filter(Boolean).join(", ")}`);
+  return out.join("\n");
 }

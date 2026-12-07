@@ -100,11 +100,11 @@ function LoadingCard() {
   return (
     <main className="min-h-dvh bg-bg px-3 py-4 sm:py-8" aria-busy="true">
       <div className="mx-auto max-w-lg overflow-hidden rounded-2xl border border-paper-line bg-paper shadow-sm">
-        <div className="h-28 animate-pulse bg-navy/90" />
+        <div className="h-28 bg-navy/90 motion-safe:animate-pulse" />
         <div className="space-y-3 p-5">
-          <div className="h-4 w-2/3 animate-pulse rounded bg-paper-soft" />
-          <div className="h-32 animate-pulse rounded-xl bg-paper-soft" />
-          <div className="h-20 animate-pulse rounded-xl bg-paper-soft" />
+          <div className="h-4 w-2/3 rounded bg-paper-soft motion-safe:animate-pulse" />
+          <div className="h-32 rounded-xl bg-paper-soft motion-safe:animate-pulse" />
+          <div className="h-20 rounded-xl bg-paper-soft motion-safe:animate-pulse" />
         </div>
         <p className="sr-only">{d("en", "loading")}</p>
       </div>
@@ -178,6 +178,7 @@ export function CustomerCard({ data, live = false }: { data: CertPayload; live?:
         <p className="mt-1 font-mono text-xs opacity-80">
           {formatISODate(data.d, locale)} · <bdi>{data.i}</bdi>
         </p>
+        {data.b.t ? <p className="mt-1 text-sm opacity-90">{L("servicedBy", { name: data.b.t })}</p> : null}
         {measured && !estimate ? (
           <p
             className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${good ? "bg-paper-ok text-paper-ok-ink" : "bg-paper-danger text-paper-danger-ink"}`}
@@ -213,11 +214,14 @@ export function CustomerCard({ data, live = false }: { data: CertPayload; live?:
               <FlowBar label={L("before")} value={`${before} ${data.u}`} cfm={beforeCfm} scale={scale} tone="bg-paper-danger-ink" />
               <FlowBar label={L("after")} value={`${after} ${data.u}`} cfm={afterCfm} scale={scale} tone="bg-paper-ok-ink" />
             </div>
-            <p
-              className={`mt-4 rounded-lg px-3 py-2 text-sm font-bold ${good ? "bg-paper-ok text-paper-ok-ink" : "bg-paper-danger text-paper-danger-ink"}`}
-            >
-              {L(safety === "resolved" ? "safeResolved" : safety === "maintained" ? "safeMaintained" : "safeRestricted")}
-            </p>
+            {/* Certificates show the verdict in the header; estimates show it here. */}
+            {estimate ? (
+              <p
+                className={`mt-4 rounded-lg px-3 py-2 text-sm font-bold ${good ? "bg-paper-ok text-paper-ok-ink" : "bg-paper-danger text-paper-danger-ink"}`}
+              >
+                {L(safety === "resolved" ? "safeResolved" : safety === "maintained" ? "safeMaintained" : "safeRestricted")}
+              </p>
+            ) : null}
             {place ? <p className="mt-3 text-xs text-paper-muted">{place}</p> : null}
             <Disclosure icon={<HelpCircle className="size-4" />} title={L("explainTitle")} className="no-print mt-3">
               <div className="space-y-2">
@@ -287,6 +291,13 @@ export function CustomerCard({ data, live = false }: { data: CertPayload; live?:
         <Faq lang={lang} />
 
         {live ? <HomeScreenHint lang={lang} /> : null}
+
+        {live ? (
+          <div className="hidden items-center gap-3 rounded-xl border border-paper-line p-3 print:flex">
+            <QrCode text={location.href} size={128} className="shrink-0" />
+            <p className="text-sm">{L("scanToReopen")}</p>
+          </div>
+        ) : null}
 
         <div className="no-print grid grid-cols-2 gap-2">
           <button

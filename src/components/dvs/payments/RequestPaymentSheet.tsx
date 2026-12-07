@@ -1,5 +1,5 @@
 import { Check, Copy, MessageSquare, Settings2, Share2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { money, totals } from "@/lib/dvs/calc";
@@ -21,6 +21,9 @@ import {
   type ReceivedBy,
 } from "@/lib/dvs/payments";
 import { copyText, shareText, smsUrl, whatsappUrl } from "@/lib/dvs/share";
+import { buildShareLink } from "@/lib/dvs/sharelink";
+import { todayISO } from "@/lib/dvs/calc";
+import { addDaysISO } from "../docs/documents";
 import { useDvs } from "@/lib/dvs/store";
 import { tx, useTx } from "@/lib/dvs/tx";
 import type { Job, ReportLang } from "@/lib/dvs/types";
@@ -106,6 +109,9 @@ function RequestBody({ jobId, initialAmount, onClose }: { jobId: string | null; 
   const [qrPick, setQrPick] = useState<PayChannel | null>(null);
   const [marking, setMarking] = useState(false);
   const [by, setBy] = useState<ReceivedBy | null>(null);
+  const [dueIn, setDueIn] = useState<0 | 3 | 7>(0);
+  const [withLink, setWithLink] = useState(false);
+  const [link, setLink] = useState("");
 
   const memo = payMemo(job?.id, settings);
   const all = useMemo(() => paymentMethodsFor(settings, amount, memo), [settings, amount, memo]);
@@ -114,6 +120,18 @@ function RequestBody({ jobId, initialAmount, onClose }: { jobId: string | null; 
   const qr = (qrPick ? linkable.find((o) => o.id === qrPick) : null) ?? bestQrOption(included);
   const zelle = included.find((o) => o.id === "zelle");
   const partial = base > 0 && amount > 0 && amount < base - 0.005;
+
+  // The customer's digital record doubles as a pay page; build it only when asked.
+  useEffect(() => {
+    if (!withLink || !job) return;
+    let cancelled = false;
+    void buildShareLink(job, settings, lang).then((url) => {
+      if (!cancelled) setLink(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [withLink, job, settings, lang]);
 
   if (!job || !info) {
     return (
@@ -131,6 +149,8 @@ function RequestBody({ jobId, initialAmount, onClose }: { jobId: string | null; 
     amount,
     deposit: partial,
     channels: included.map((o) => o.id),
+    dueBy: dueIn ? addDaysISO(todayISO(), dueIn) : undefined,
+    link: withLink && link ? link : undefined,
   });
   const phoneOk = job.clientPhone.replace(/\D/g, "").length >= 7;
 
@@ -275,6 +295,33 @@ function RequestBody({ jobId, initialAmount, onClose }: { jobId: string | null; 
               })}
             </div>
           ) : null}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="mb-1.5 text-sm font-medium text-muted">{L("Pay by", "לתשלום עד")}</p>
+            <Segment
+              value={String(dueIn) as "0" | "3" | "7"}
+              options={[
+                { id: "0", label: L("No date", "בלי תאריך") },
+                { id: "3", label: L("3 days", "3 ימים") },
+                { id: "7", label: L("A week", "שבוע") },
+              ]}
+              onChange={(value) => setDueIn(Number(value) as 0 | 3 | 7)}
+            />
+          </div>
+          <button
+            type="button"
+            aria-pressed={withLink}
+            onClick={() => setWithLink((on) => !on)}
+            className={cn(
+              "flex min-h-12 items-center gap-2 self-end rounded-lg border px-3 text-start text-sm font-semibold",
+              withLink ? "border-accent bg-accent-soft text-fg" : "border-line bg-surface-2 text-muted",
+            )}
+          >
+            <Check className={cn("size-4 shrink-0", withLink ? "opacity-100" : "opacity-30")} />
+            {L("Add the online pay page link", "להוסיף קישור לדף התשלום")}
+          </button>
         </div>
 
         {all.length === 0 ? (

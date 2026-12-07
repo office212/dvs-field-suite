@@ -89,6 +89,17 @@ function HowToPay({ settings, lang, reference }: { settings: Settings; lang: Rep
   );
 }
 
+/** QR to the digital copy of this document (certificate / estimate link). */
+function OnlineQr({ url, label }: { url?: string; label: string }) {
+  if (!url) return null;
+  return (
+    <div className="doc-row mt-6 flex items-center gap-4 rounded-lg border border-dashed border-paper-line p-3">
+      <QrCode text={url} size={88} className="shrink-0 rounded-md bg-paper" />
+      <p className="text-sm font-semibold">{label}</p>
+    </div>
+  );
+}
+
 function ThankYou({ lang }: { lang: ReportLang }) {
   return <p className="doc-row mt-8 border-t border-paper-line pt-3 text-center font-semibold">{d(lang, "thanksBusiness")}</p>;
 }
@@ -103,16 +114,21 @@ export function InvoiceDoc({
   lang,
   issueDate,
   netDays,
+  onlineUrl,
 }: {
   job: Job;
   settings: Settings;
   lang: ReportLang;
   issueDate: string;
   netDays: number;
+  /** Digital link to print as a QR, when it is ready. */
+  onlineUrl?: string;
 }) {
   const L = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
   const paid = job.payStatus === "paid";
-  const { sum, received, owed } = jobBalance(job);
+  // An invoice made from a job still marked "estimate" bills the full amount.
+  const balance = jobBalance(job.payStatus === "estimate" ? { ...job, payStatus: "due" } : job);
+  const { sum, received, owed } = balance;
   const prefs = docPrefs(settings);
   const number = invoiceNumber(job, settings);
   const due = addDaysISO(issueDate, netDays);
@@ -165,6 +181,7 @@ export function InvoiceDoc({
           <p className="text-xs whitespace-pre-line text-paper-muted">{prefs.invoiceTerms.trim()}</p>
         </Block>
       ) : null}
+      <OnlineQr url={onlineUrl} label={L("scanInvoice")} />
       <ThankYou lang={lang} />
       <DocFooter settings={settings} reference={number} />
     </Page>
@@ -187,11 +204,13 @@ export function EstimateDoc({
   settings,
   lang,
   issueDate,
+  onlineUrl,
 }: {
   job: Job;
   settings: Settings;
   lang: ReportLang;
   issueDate: string;
+  onlineUrl?: string;
 }) {
   const L = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
   const sum = totals(job);
@@ -231,6 +250,7 @@ export function EstimateDoc({
       <Block title={L("terms")}>
         <p>{L("estimateValid", { n: validDays })}</p>
       </Block>
+      {!expired ? <OnlineQr url={onlineUrl} label={L("scanEstimate")} /> : null}
       <Block title={L("acceptance")}>
         <p>{L("acceptText")}</p>
         <div className="mt-4 flex flex-wrap gap-6">
@@ -483,7 +503,7 @@ export function StatementDoc({
           </dl>
         </Block>
       ) : null}
-      <p className="doc-row mt-4 text-paper-muted">{L("statementNote")}</p>
+      {due > 0 ? <p className="doc-row mt-4 text-paper-muted">{L("statementNote")}</p> : null}
       {due > 0 ? <PayBlock settings={settings} lang={lang} amount={due} reference={name || phones[0] || ""} /> : null}
       <ThankYou lang={lang} />
       <DocFooter settings={settings} />
@@ -543,6 +563,17 @@ export function PlanDoc({ plan, settings, lang }: { plan: ServicePlan; settings:
         ))}
       </dl>
       {plan.note.trim() ? <p className="doc-row mt-4 rounded-lg bg-paper-soft px-4 py-3">{plan.note.trim()}</p> : null}
+      {plan.price > 0 && paymentMethodsFor(settings, plan.price).length > 0 ? (
+        <PayOptionsBlock
+          amount={plan.price}
+          jobId={plan.id}
+          lang={lang}
+          settings={settings}
+          variant="paper"
+          title={L("planPay")}
+          className="doc-row mt-6"
+        />
+      ) : null}
       <Block title={L("terms")}>
         <ol className="list-decimal space-y-1 ps-5">
           {terms.map((term) => (
@@ -730,6 +761,7 @@ export function InspectionDoc({ job, settings, lang }: { job: Job; settings: Set
           <SignatureLine label={L("date")} />
         </div>
       </div>
+      <DocFooter settings={settings} reference={job.id} />
     </Page>
   );
 }

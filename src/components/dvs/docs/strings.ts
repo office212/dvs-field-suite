@@ -288,6 +288,11 @@ const en = {
   bkHoldTitle: "Dryer vent visit, pending confirmation ({biz})",
   bkNotSent: "Didn't go through? Send it again",
   bkSelected: "{n} selected",
+  scanInvoice: "Scan to see your service record and pay online",
+  scanEstimate: "Scan to view and approve this estimate online",
+  planPay: "Annual payment",
+  servicedBy: "Your technician: {name}",
+  scanToReopen: "Scan to open this certificate on a phone",
 };
 
 type Key = keyof typeof en;
@@ -573,6 +578,11 @@ const es: Record<Key, string> = {
   bkHoldTitle: "Visita del ducto de secadora, por confirmar ({biz})",
   bkNotSent: "¿No se envió? Envíela de nuevo",
   bkSelected: "{n} seleccionados",
+  scanInvoice: "Escanee para ver su registro de servicio y pagar en línea",
+  scanEstimate: "Escanee para ver y aprobar este presupuesto en línea",
+  planPay: "Pago anual",
+  servicedBy: "Su técnico: {name}",
+  scanToReopen: "Escanee para abrir este certificado en el teléfono",
 };
 
 const he: Record<Key, string> = {
@@ -850,6 +860,11 @@ const he: Record<Key, string> = {
   bkHoldTitle: "ביקור לצינור המייבש, ממתין לאישור ({biz})",
   bkNotSent: "לא נשלח? לשלוח שוב",
   bkSelected: "{n} נבחרו",
+  scanInvoice: "סרקו לצפייה ברשומת השירות ולתשלום אונליין",
+  scanEstimate: "סרקו לצפייה ואישור ההצעה אונליין",
+  planPay: "תשלום שנתי",
+  servicedBy: "הטכנאי שלכם: {name}",
+  scanToReopen: "סרקו לפתיחת התעודה בטלפון",
 };
 
 const DICT: Record<ReportLang, Record<Key, string>> = { en, es, he };

@@ -314,7 +314,9 @@ type Copy = Record<
   | "zelle"
   | "check"
   | "thanks"
-  | "none",
+  | "none"
+  | "dueBy"
+  | "online",
   string
 >;
 
@@ -332,6 +334,8 @@ const COPY: Record<ReportLang, Copy> = {
     check: "Check payable to",
     thanks: "Please add {job} to the memo. Thank you!",
     none: "Reply here and I'll send payment details.",
+    dueBy: "Please pay by {date}.",
+    online: "Your service record and pay page: {url}",
   },
   es: {
     hi: "Hola {name},",
@@ -346,6 +350,8 @@ const COPY: Record<ReportLang, Copy> = {
     check: "Cheque a nombre de",
     thanks: "Por favor incluya {job} en la nota. ¡Gracias!",
     none: "Responda aquí y le envío los datos de pago.",
+    dueBy: "Por favor pague antes del {date}.",
+    online: "Su registro de servicio y página de pago: {url}",
   },
   he: {
     hi: "שלום {name},",
@@ -360,6 +366,8 @@ const COPY: Record<ReportLang, Copy> = {
     check: "צ׳ק לפקודת",
     thanks: "נא לציין {job} בהערה. תודה!",
     none: "אפשר להשיב כאן ואשלח פרטי תשלום.",
+    dueBy: "נא לשלם עד {date}.",
+    online: "רשומת השירות ודף התשלום: {url}",
   },
 };
 
@@ -379,6 +387,10 @@ export type RequestInput = {
   deposit?: boolean;
   /** Limit the message to these channels; defaults to every configured one. */
   channels?: PayChannel[];
+  /** "Please pay by" date (YYYY-MM-DD), optional. */
+  dueBy?: string;
+  /** Digital certificate / pay page link, optional. */
+  link?: string;
 };
 
 export function paymentRequestText(input: RequestInput) {
@@ -394,6 +406,12 @@ export function paymentRequestText(input: RequestInput) {
   lines.push("");
   lines.push(fill(input.deposit ? c.deposit : c.due, { amount }));
   if (input.jobId) lines.push(fill(c.job, { job: input.jobId }));
+  if (input.dueBy && /^\d{4}-\d{2}-\d{2}$/.test(input.dueBy)) {
+    const locale = input.lang === "he" ? "he-IL" : input.lang === "es" ? "es-US" : "en-US";
+    const date = new Date(`${input.dueBy}T12:00:00`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" });
+    lines.push(fill(c.dueBy, { date }));
+  }
+  if (input.link) lines.push("", fill(c.online, { url: input.link }));
   lines.push("");
   if (options.length === 0) {
     lines.push(c.none);

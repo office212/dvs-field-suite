@@ -1,8 +1,8 @@
-import { AlertTriangle, Check, Copy, Plus } from "lucide-react";
+import { AlertTriangle, Check, Copy, MessageSquare, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
-import { copyText, smsSegments, whatsappUrl } from "@/lib/dvs/share";
+import { copyText, smsSegments, smsUrl, whatsappUrl } from "@/lib/dvs/share";
 import { useDvs } from "@/lib/dvs/store";
 import { fillTemplate, jobVars, TEMPLATE_KEY_HELP, TEMPLATE_KEYS, TEMPLATE_LIBRARY, templateIssues, type LibraryTemplate } from "@/lib/dvs/templates";
 import { useTx } from "@/lib/dvs/tx";
@@ -22,6 +22,7 @@ export function MessagesPanel({ job, lang }: { job: Job; lang: ReportLang }) {
   const templates = useDvs((state) => state.templates);
   const upsert = useDvs((state) => state.upsert);
   const [group, setGroup] = useState<Group>("all");
+  const [query, setQuery] = useState("");
   const vars: Record<string, string> = useMemo(() => ({ time: "10:00 AM", ...jobVars(job, settings) }), [job, settings]);
 
   const groups: { id: Group; label: string }[] = [
@@ -43,8 +44,23 @@ export function MessagesPanel({ job, lang }: { job: Job; lang: ReportLang }) {
           mine: templates.some((tpl) => tpl.id === `${item.id}-${lang}`),
         }));
 
+  const q = query.trim().toLowerCase();
+  const shown = q ? items.filter((item) => `${item.title} ${item.body}`.toLowerCase().includes(q)) : items;
+
   return (
     <div className="space-y-4">
+      <label className="relative block">
+        <span className="sr-only">{L("Search messages", "חיפוש הודעות")}</span>
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+        <input
+          type="search"
+          dir="auto"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={L("Search messages", "חיפוש הודעות")}
+          className="h-11 w-full rounded-lg border border-line bg-surface ps-9 pe-3 text-sm"
+        />
+      </label>
       <div className="scroll-x -mx-1 flex gap-1 px-1">
         {groups.map((item) => (
           <button
@@ -63,7 +79,8 @@ export function MessagesPanel({ job, lang }: { job: Job; lang: ReportLang }) {
       </div>
 
       <ul className="grid gap-3 lg:grid-cols-2">
-        {items.map((item) => {
+        {shown.length === 0 ? <li className="text-sm text-muted">{L("No messages match.", "אין הודעות מתאימות.")}</li> : null}
+        {shown.map((item) => {
           const text = fillTemplate(item.body, vars);
           const issues = templateIssues(item.body, vars);
           const segments = smsSegments(text);
@@ -110,6 +127,13 @@ export function MessagesPanel({ job, lang }: { job: Job; lang: ReportLang }) {
                 >
                   <WhatsAppIcon className="size-4" />
                   WhatsApp
+                </a>
+                <a
+                  href={smsUrl(job.clientPhone, text)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-sm font-bold"
+                >
+                  <MessageSquare className="size-4" aria-hidden="true" />
+                  SMS
                 </a>
                 {!item.mine ? (
                   <button
