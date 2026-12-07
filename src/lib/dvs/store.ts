@@ -36,7 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultTax: 0,
   uiLang: "en",
   theme: "light",
-  accent: "orange",
+  accent: "brand",
+  logo: null,
   fontScale: "md",
   haptics: true,
   monthlyGoal: 8000,
@@ -785,10 +786,11 @@ export const useDvs = create<DvsState>()(
       name: "dvs-field-command-v1",
       skipHydration: true,
       // v3: vent photos became arrays.
+      // v6: real brand (logo, navy/orange palette becomes the default accent).
       // v5: maintenance plans, leads, safety checklist, job log.
       // v4: business layer (schedule, expenses, stock, templates, client notes)
       //     plus new job fields; migrate fills every gap with defaults.
-      version: 5,
+      version: 6,
       partialize: (state): PersistedState => ({
         job: state.job,
         archive: state.archive,
@@ -814,7 +816,12 @@ export const useDvs = create<DvsState>()(
         return {
           job: state.job ? withDefaults(state.job) : freshJob(sequentialJobId(1)),
           archive,
-          settings: { ...DEFAULT_SETTINGS, ...(state.settings ?? {}) },
+          settings: (() => {
+            const merged = { ...DEFAULT_SETTINGS, ...(state.settings ?? {}) };
+            // The old default orange becomes the real brand palette.
+            if (merged.accent === "orange") merged.accent = "brand";
+            return merged;
+          })(),
           reportLang: state.reportLang ?? "en",
           counter: typeof state.counter === "number" && state.counter > 0 ? state.counter : archive.length + 1,
           appointments: state.appointments ?? [],

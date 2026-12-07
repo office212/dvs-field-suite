@@ -90,6 +90,8 @@ export type Settings = {
   theme: Theme;
   /* v4 */
   accent: Accent;
+  /** Custom logo as a data URL; null means the built-in Dryer Vent Services logo. */
+  logo: string | null;
   fontScale: "sm" | "md" | "lg";
   haptics: boolean;
   monthlyGoal: number;
@@ -194,7 +196,7 @@ export type ClientNote = {
   updatedAt: string;
 };
 
-export type Accent = "orange" | "blue" | "green" | "violet" | "red" | "teal";
+export type Accent = "brand" | "orange" | "blue" | "green" | "violet" | "red" | "teal";
 
 /* ------------------------------------------------------------------ */
 /* v5: plans, leads                                                    */

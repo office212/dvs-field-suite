@@ -21,6 +21,7 @@ import { download, jobsCsv } from "@/lib/dvs/exporters";
 /* ------------------------------------------------------------------ */
 
 const ACCENTS: { id: Accent; en: string; he: string }[] = [
+  { id: "brand", en: "Brand (navy & orange)", he: "צבעי המותג" },
   { id: "orange", en: "Safety orange", he: "כתום בטיחות" },
   { id: "blue", en: "Steel blue", he: "כחול פלדה" },
   { id: "green", en: "Field green", he: "ירוק שטח" },

@@ -1,3 +1,4 @@
+import { BRAND, prepareLogo } from "@/lib/dvs/brand";
 import {
   Download,
   ExternalLink,
@@ -79,6 +80,7 @@ registerCommands((lang) => {
 /* ------------------------------------------------------------------ */
 
 const ACCENTS: { id: Accent; color: string; en: string; he: string }[] = [
+  { id: "brand", color: "#c2570b", en: "Brand", he: "מותג" },
   { id: "orange", color: "#e85d00", en: "Orange", he: "כתום" },
   { id: "blue", color: "#2563eb", en: "Blue", he: "כחול" },
   { id: "green", color: "#15803d", en: "Green", he: "ירוק" },
@@ -243,7 +245,8 @@ function BusinessSection() {
   return (
     <Block id="business">
       <Section title={t(lang, "business")}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <LogoPicker />
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {text("businessName", t(lang, "businessName"))}
           {text("techName", t(lang, "techName"))}
           {text("phone", t(lang, "companyPhone"), true, true)}
@@ -274,6 +277,49 @@ function BusinessSection() {
         </div>
       </Section>
     </Block>
+  );
+}
+
+function LogoPicker() {
+  const L = useTx();
+  const settings = useDvs((state) => state.settings);
+  const patchSettings = useDvs((state) => state.patchSettings);
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-surface-2 p-3">
+      <div className="grid h-24 w-44 shrink-0 place-items-center rounded-lg bg-[#FDF8F0] p-2">
+        <img src={settings.logo || BRAND.logo} alt="" className="max-h-full max-w-full object-contain" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">{L("Logo", "לוגו")}</p>
+        <p className="text-xs text-muted">
+          {settings.logo
+            ? L("Your uploaded logo is on every certificate, document and share card.", "הלוגו שהעלית מופיע על כל תעודה, מסמך וכרטיס שיתוף.")
+            : L("The Dryer Vent Services logo is on every certificate, document and share card.", "הלוגו של Dryer Vent Services מופיע על כל תעודה, מסמך וכרטיס שיתוף.")}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Btn onClick={() => input.current?.click()}>{L("Upload logo", "העלה לוגו")}</Btn>
+          {settings.logo ? <Btn onClick={() => patchSettings({ logo: null })}>{L("Use built-in logo", "חזור ללוגו המקורי")}</Btn> : null}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            prepareLogo(file)
+              .then((logo) => {
+                patchSettings({ logo });
+                toast.success(L("Logo updated", "הלוגו עודכן"));
+              })
+              .catch(() => toast.error(L("Could not read that image", "לא ניתן לקרוא את התמונה")));
+          }}
+        />
+      </div>
+    </div>
   );
 }
 

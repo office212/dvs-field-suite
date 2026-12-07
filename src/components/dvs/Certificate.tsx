@@ -1,3 +1,4 @@
+import { PaperLogo } from "./Logo";
 import { ACTIONS, COMPANY, DRYERS, HAZARDS, TERMINATIONS, byId } from "@/lib/dvs/content";
 import {
   addYearsISO,
@@ -46,11 +47,10 @@ export function Certificate({
     >
       <header className="flex items-start justify-between gap-4 border-b-4 border-accent px-4 py-4">
         <div className="min-w-0">
-          <p className="text-xs font-bold tracking-widest text-accent uppercase">{COMPANY.region}</p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-paper-ink">
-            {(settings.businessName || COMPANY.name).toUpperCase()}
-          </h2>
-          <p className="mt-1 text-sm text-paper-muted">{t(lang, "certified")}</p>
+          <PaperLogo className="h-20 w-auto max-w-[15rem] sm:h-24" />
+          <h2 className="sr-only">{settings.businessName || COMPANY.name}</h2>
+          <p className="mt-2 text-xs font-bold tracking-widest text-accent uppercase">{COMPANY.region}</p>
+          <p className="mt-0.5 text-sm text-paper-muted">{t(lang, "certified")}</p>
           <p className="mt-2 text-sm text-paper-ink">
             {settings.techName} · {settings.phone}
           </p>
