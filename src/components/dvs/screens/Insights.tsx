@@ -699,7 +699,7 @@ function AchievementsSection() {
       icon={<Trophy />}
       action={<span className="text-xs text-muted">{L("{t} of {a} tiers", "{t} מתוך {a} דרגות", { t: tiers, a: allTiers })}</span>}
     >
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {sorted.map((item) => (
           <div key={item.id} className={cn("flex items-center gap-3 rounded-xl border p-3", item.maxed ? "border-accent bg-accent-soft" : item.earned ? "border-accent/50 bg-accent-soft/40" : "border-line bg-bg")}>
             <div className={cn("relative grid size-11 shrink-0 place-items-center rounded-full", item.earned ? "bg-accent text-ink" : "bg-surface-3 text-faint")}>

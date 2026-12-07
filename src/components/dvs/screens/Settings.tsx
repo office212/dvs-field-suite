@@ -53,7 +53,7 @@ import { Badge, Btn, Callout, controlClass, CopyButton, Field, Kbd, Meter, Secti
 import { CrewSection } from "../sync/CrewSection";
 import { SyncSheet } from "../sync/SyncSheet";
 
-export const APP_VERSION = "7.0";
+export const APP_VERSION = "7.1";
 const REPO_URL = "https://github.com/office212/dvs-field-suite";
 
 /* ------------------------------------------------------------------ */

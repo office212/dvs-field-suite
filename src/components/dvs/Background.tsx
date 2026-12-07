@@ -235,7 +235,7 @@ function Onboarding() {
 /* ------------------------------------------------------------------ */
 
 /** Version shown in "What's new"; bump with each release that has notes. */
-export const SHELL_VERSION = "7.0";
+export const SHELL_VERSION = "7.1";
 
 export type ShellPrefs = {
   /** "auto" follows the phone's own setting. */

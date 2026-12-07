@@ -352,7 +352,7 @@ function PriceHistory({ job }: { job: Job }) {
       ) : null}
       {tier ? (
         <p className="px-1 text-xs text-muted">
-          {L("This cleaning, past year: {n} jobs, median {median} (range {low}–{high})", "הניקוי הזה, בשנה האחרונה: {n} עבודות, חציון {median} (טווח {low}–{high})", {
+          {L("This cleaning, past year: {n} jobs, median {median} (range {low}–{high})", "הניקוי הזה, בשנה האחרונה: {n} עבודות, חציון {median} (טווח \u2066{low}–{high}\u2069)", {
             n: tier.count,
             median: money(tier.median),
             low: money(tier.low),
