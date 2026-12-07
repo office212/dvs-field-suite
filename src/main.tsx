@@ -3,6 +3,12 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import { toast } from "sonner";
+import { useDvs } from "./lib/dvs/store";
+import { loadDemoBusiness, removeDemoBusiness } from "./lib/dvs/demo";
+
+// Console handle for power users and for the README screenshot script:
+// __dvs.store.getState() shows everything the app knows.
+Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness } });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

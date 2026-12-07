@@ -1,44 +1,316 @@
-# DVS Field Suite
+<p align="center">
+  <img src="docs/banner.svg" alt="DVS Field Suite" width="100%">
+</p>
 
-Field command suite for **Dryer Vent Services**: client intake, anemometer
-airflow diagnostics (CFM / MPH / km/h / FPM on a 4 in duct), equivalent duct
-length checked against the dryer maker's limit (set per job), hazard and work checklists, photo evidence (vent +
-meter, before/after), client signature, pricing with $ or % discount, tax and deposit, a
-printable service certificate, and one-tap customer messages for WhatsApp
-Business, SMS, Housecall Pro, and a next-day Google review ask.
+<p align="center">
+  <a href="https://office212.github.io/dvs-field-suite/"><b>Open the app</b></a> ·
+  <a href="#a-day-with-it">A day with it</a> ·
+  <a href="#everything-it-does">Everything it does</a> ·
+  <a href="#keyboard">Keyboard</a> ·
+  <a href="#under-the-hood">Under the hood</a>
+</p>
 
-- **Fully offline**: all data lives on the device (IndexedDB). After the first
-  visit the installed PWA works with no connection at all.
-- **No accounts, no backend**: a plain static site. Job numbers are sequential
-  (DVS-1001, DVS-1002, ...). Backup export/import is a single JSON file.
-- **Languages**: interface in English or Hebrew (RTL); customer messages in
-  English, Spanish, or Hebrew.
+<p align="center">
+  <img alt="offline first" src="https://img.shields.io/badge/offline-first-0b1320?style=flat-square">
+  <img alt="no backend" src="https://img.shields.io/badge/backend-none-0b1320?style=flat-square">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-0b1320?style=flat-square&logo=react">
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-0b1320?style=flat-square&logo=typescript">
+  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%C2%B7%20%D7%A2%D7%91%D7%A8%D7%99%D7%AA-e85d00?style=flat-square">
+</p>
 
-## Develop
+---
+
+A dryer vent job looks simple from the outside. Pull the dryer out, brush the line,
+vacuum, done. Then you're standing in a basement in Staten Island with a client who wants
+to know *why* it cost $175, a gas dryer pushing 38 CFM through forty feet of crushed foil,
+and a phone with one bar of signal.
+
+**DVS Field Suite** is the app I wanted in that basement. It started as a calculator for
+anemometer readings and kept growing until it ran the whole business: the visit, the
+certificate the customer signs, the schedule, the clients, the money, the van's shelf of
+parts. It all lives on the phone. No account, no server, no monthly fee, and it doesn't
+care whether there's signal.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/shots/phone-home.png" alt="Today screen"></td>
+    <td width="25%"><img src="docs/shots/phone-air.png" alt="Airflow diagnostics"></td>
+    <td width="25%"><img src="docs/shots/phone-schedule.png" alt="Schedule"></td>
+    <td width="25%"><img src="docs/shots/phone-palette.png" alt="Command palette"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Today</b>: the morning at a glance</sub></td>
+    <td align="center"><sub><b>Airflow</b>: before, after, duct load</sub></td>
+    <td align="center"><sub><b>Schedule</b>: day, week, month, route</sub></td>
+    <td align="center"><sub><b>⌘K</b>: every action, one box</sub></td>
+  </tr>
+</table>
+
+## A day with it
+
+**7:40, in the van.** The *Today* screen has the four appointments, which one is next and
+how long until it starts, who still owes money, whose annual cleaning comes due this month,
+and the warning that you're down to one foil-tape roll. One tap sends *"on my way, about 20
+minutes"* on WhatsApp.
+
+**8:30, first job.** *Start visit* on the appointment opens a job that already has the
+client, the address and the termination type. If they've been a client before, it says so,
+shows last year's readings and offers to copy the duct details. The job clock starts.
+
+**8:40, diagnostics.** Type the anemometer reading in whatever the meter shows (CFM, MPH,
+km/h or FPM) and the app normalizes it for a 4-inch duct, rates the flow band, flags a
+gas dryer running under 80 CFM, and checks the equivalent duct length (5 ft per 90°,
+2.5 ft per 45°) against the maker's limit you set for that dryer. Take extra readings at
+the hood and the app averages them for you.
+
+**9:10, work done.** Tap the hazards you found. Each one suggests the add-on that fixes
+it. *Standard clean* checks off the usual three actions in one tap. Photos go in before
+and after (HEIC from a Samsung or an iPhone gets converted on the device), with a slider to
+compare them. The client signs on the glass.
+
+**9:15, money.** The cleaning tier follows the access (2nd floor costs more than a
+basement), add-ons are one tap each, discounts are $ or %, and tax, tip and deposit are
+there when you need them. *Mark paid · Zelle*.
+
+**9:16, the paper.** A certificate in English, Spanish or Hebrew with before/after airflow,
+findings, work, photos, the signature and a QR code for your Google review page. Print it
+to PDF, send the summary on WhatsApp or SMS, or copy a plain note for Housecall Pro. The
+review ask goes out tomorrow.
+
+**18:00, office.** *Money* shows what came in, who owes what and for how long, the van's
+gas and tolls, and the month's profit against your goal. *Insights* shows which borough
+pays best and how often you find foil hose (so you know to keep transitions on the shelf).
+
+<p align="center">
+  <img src="docs/shots/desktop-home.png" alt="Desktop, dark theme" width="100%">
+  <br><sub>Same app on a laptop: side rail, dark theme, every screen a keystroke away.</sub>
+</p>
+
+## Everything it does
+
+<details open>
+<summary><b>The visit</b>: intake → airflow → work → price → send</summary>
+
+- Step bar with a check on each step that's done, and `1`–`5` / `[` `]` on a keyboard
+- Client autocomplete from past jobs; a **returning client** card with last visit, last readings, last note, and one tap to reuse the system details
+- Call, WhatsApp, Google Maps, Waze and **GPS pin** straight from the intake
+- Pipeline stage (lead → scheduled → on site → done → closed) and free **#tags**
+- **Voice dictation** for technician notes (English or Hebrew)
+- **Job clock** with start/stop, survives reloads, feeds revenue-per-hour stats
+- Anemometer in **CFM / MPH / km/h / FPM**, converting live when you switch units
+- **Multi-point traverse**: extra readings, average, spread, "use average"
+- Recovery gauge, flow band, lint-carry velocity check (~1,000 FPM), gas-dryer warning, CO ppm
+- Equivalent duct length vs. a per-job maker limit, with a visual bar
+- Hazard checklist that **suggests the matching add-on**; work presets (*Standard clean*, *Full restore*, *Exterior only*, *Gas safety*)
+- Up to 8 before + 8 after photos per job, HEIC conversion, **reorder**, full-screen viewer, before/after **compare slider**
+- Meter-display photos, finger **signature**
+- Pricing that follows the access, live **price book**, custom lines, $ or % discount, tax, **tip**, deposit, balance
+- Readiness score that lists exactly what's missing before you send
+- Certificate or estimate in **EN / ES / HE**, with **QR code** to your review page and license number
+- WhatsApp, SMS, share sheet, PDF, Housecall Pro note, next-day review ask
+- **Quick messages**: on my way (with ETA), booking confirmation, reminder, payment reminder, annual due, estimate follow-up. Edit them or write your own
+- **Undo / redo** for everything on the visit (`Ctrl Z` / `Ctrl ⇧ Z`)
+</details>
+
+<details>
+<summary><b>Today</b>: the morning dashboard</summary>
+
+Greeting, quick actions, today's appointments with a countdown to the next one, today's
+book (visits, collected, outstanding, hours), month-to-date against your goal with pace
+projection, unpaid jobs with *mark paid* and a payment-reminder button, annual cleanings
+coming due, estimates still waiting on an answer, low stock, and a few personal records.
+</details>
+
+<details>
+<summary><b>Schedule</b></summary>
+
+Day timeline, week, month and agenda views; appointment editor with client autocomplete,
+area tags and duration presets; overlap warnings and the next free slot; one-tap status
+(booked → confirmed → en route → done / no-show); confirmation, reminder and on-my-way
+messages; **multi-stop Google Maps route** for the day; *send tomorrow's reminders* one by
+one; annual-due list with *Book*; **.ics export** and *Add to Google Calendar*.
+</details>
+
+<details>
+<summary><b>Clients</b>: a CRM built from your jobs</summary>
+
+Clients are grouped from job history by phone (or address), with lifetime value, visits,
+outstanding balance, next due date, hazards seen, an airflow sparkline across visits,
+private notes, tags and a do-not-contact flag. Search, sort and filter (due soon, owes
+money, VIP); open any visit; start a new visit or book the next one; **vCard export** to
+your phone's contacts.
+</details>
+
+<details>
+<summary><b>Money</b>: receivables, expenses, profit</summary>
+
+Month-to-date overview against your goal; receivables with **aging buckets**
+(0–30 / 31–60 / 61–90 / 90+), mark paid by method, payment reminders; expenses with
+categories, quick-add chips, receipt photos and a **mileage logger**; **profit & loss**
+for any period, sales tax collected, and CSV exports for the accountant.
+</details>
+
+<details>
+<summary><b>Insights</b>: what the numbers say</summary>
+
+Range picker, KPIs (revenue, average ticket, collection rate, minutes on site, revenue per
+hour, profit), monthly revenue (paid vs. due), jobs by weekday, revenue by area, hazard
+frequency, airflow before/after trend, flow-band mix, payment methods, top add-ons, busiest
+hours, and a short write-up in plain words of what changed.
+</details>
+
+<details>
+<summary><b>Toolbox</b>: field calculators</summary>
+
+Detailed equivalent duct length (periscopes, caps, in-wall boxes) with *apply to visit* ·
+airflow converter for 3"–6" round and rectangular ducts · traverse average with outlier
+check · **energy & money savings** of a clean vent (gas or electric) · lint-fire risk
+score · CO reference · backpressure estimate · job price builder · tip / split / change due
+· day planner · unit converter · ladder 4:1 rule. Pin your favorites.
+</details>
+
+<details>
+<summary><b>Stock</b>: the van's shelf</summary>
+
+Parts with quantity, minimum, cost and SKU; ± buttons; low items on top; link a part to a
+price-book line and it's taken off the shelf automatically the first time a job using it
+is saved; a shopping list you can send on WhatsApp; CSV export.
+</details>
+
+<details>
+<summary><b>Setup</b></summary>
+
+Business details and license number; English / Hebrew (full RTL); light or dark; six
+accent colors; three text sizes (the large one is for gloves); vibration feedback; work
+hours, slot length, annual-reminder interval, monthly goal, mileage rate; the **price
+book** (re-price, hide, add your own lines in three languages); message templates with
+placeholders and live preview; storage usage, backups, reset.
+</details>
+
+<details>
+<summary><b>Everywhere</b></summary>
+
+- **⌘K / Ctrl K command palette**: hundreds of actions, fuzzy search, every saved job and client, recent commands first
+- Keyboard shortcuts for everything (press `?`)
+- Installable PWA with home-screen shortcuts (*New visit*, *Today*, *Schedule*, *Clients*)
+- Works offline after the first visit; updates wait until you tap *Update*, so a job in progress is never reloaded under you
+- IndexedDB storage with a quota warning, persistent-storage request and one-file JSON **backup / restore** (merges, never overwrites)
+- CSV export of jobs, expenses and P&L; .ics for calendars; .vcf for contacts
+- **Demo business**: ⌘K → *Load a demo business* fills six months of believable jobs, appointments and expenses so you can explore. *Remove demo data* takes out exactly that
+</details>
+
+<p align="center">
+  <img src="docs/shots/certificate.png" alt="Service certificate" width="420">
+  <br><sub>The certificate the customer keeps. Prints on one letter page.</sub>
+</p>
+
+## Keyboard
+
+The app is built for a thumb, but put it on a laptop and it's quick from the keyboard.
+
+| Keys | Does |
+| --- | --- |
+| <kbd>⌘</kbd> <kbd>K</kbd> · <kbd>Ctrl</kbd> <kbd>K</kbd> · <kbd>/</kbd> | Command palette |
+| <kbd>Ctrl</kbd> <kbd>S</kbd> | Save the visit |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>⇧</kbd> <kbd>Z</kbd> | Undo · redo |
+| <kbd>1</kbd> – <kbd>5</kbd> · <kbd>[</kbd> <kbd>]</kbd> | Visit steps |
+| <kbd>g</kbd> then <kbd>h</kbd> <kbd>v</kbd> <kbd>s</kbd> <kbd>c</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>k</kbd> | Today, Visit, Schedule, Clients, Money, Insights, Toolbox, Stock |
+| <kbd>n</kbd> | New visit |
+| <kbd>c</kbd> | Job clock |
+| <kbd>⇧</kbd> <kbd>D</kbd> | Dark / light |
+| <kbd>,</kbd> | Setup |
+| <kbd>?</kbd> | All of the above, in the app |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/shots/desktop-insights.png" alt="Insights"></td>
+    <td width="50%"><img src="docs/shots/desktop-palette.png" alt="Command palette on desktop"></td>
+  </tr>
+</table>
+
+## עברית
+
+הממשק כולו זמין בעברית, מימין לשמאל, כולל הכתבה קולית בעברית. ההודעות ללקוח יוצאות
+באנגלית, בספרדית או בעברית, לפי הבחירה בכל עבודה.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/shots/phone-he-home.png" alt="מסך היום"></td>
+    <td width="33%"><img src="docs/shots/phone-he-intake.png" alt="קליטת לקוח"></td>
+    <td width="33%"><img src="docs/shots/phone-clients.png" alt="Clients"></td>
+  </tr>
+</table>
+
+## Under the hood
+
+A static single-page app. There's no server and nothing to log into: the phone is the
+database.
+
+```mermaid
+flowchart LR
+  UI["Screens<br/><sub>React 19 · Tailwind 4</sub>"] -->|actions| Store["Zustand store<br/><sub>persist v4 + migrations</sub>"]
+  Store -->|debounced 600 ms| IDB[("IndexedDB")]
+  Store --> Lib["Pure domain lib<br/><sub>calc · report · analytics · ledger · crm</sub>"]
+  Lib --> UI
+  Palette["⌘K registry"] -.->|registerCommands| UI
+  SW["Service worker"] -.->|offline shell| UI
+```
+
+| Piece | Where |
+| --- | --- |
+| Data model, store, migrations, undo history | `src/lib/dvs/types.ts`, `store.ts` |
+| Airflow math, pricing, totals, dates | `src/lib/dvs/calc.ts` |
+| Customer text: report, follow-up, Housecall Pro note | `src/lib/dvs/report.ts` |
+| Analytics, receivables, CRM, calculators, scheduling | `src/lib/dvs/analytics.ts`, `ledger.ts`, `crm.ts`, `toolbox.ts`, `scheduling.ts` |
+| CSV / ICS exports | `src/lib/dvs/exporters.ts`, `ics.ts` |
+| Command palette registry and fuzzy search | `src/lib/dvs/commands.ts` |
+| Photo pipeline (HEIC → JPEG, EXIF orientation, compression) | `src/lib/dvs/photos.ts` |
+| Persistence (IndexedDB adapter, legacy localStorage migration) | `src/lib/dvs/idb.ts` |
+| App shell, navigation, shortcuts | `src/App.tsx`, `src/components/dvs/nav.ts`, `shortcuts.tsx` |
+| Screens | `src/components/dvs/screens/*` and `panels.tsx` for the visit |
+| Certificate (screen and print) | `src/components/dvs/Certificate.tsx` |
+
+A few decisions worth knowing:
+
+- **Nothing leaves the device** unless you send it. Messages open WhatsApp/SMS with the text filled in; you press send.
+- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer. Each step migrates the previous shape.
+- **Saving is explicit.** The visit on screen autosaves as you work, but it goes into the job history (and takes parts off the shelf) only when you hit *Save*.
+- **Copy lives next to the markup.** Newer screens use a tiny `tx(lang, "English", "עברית")` helper; the customer-facing dictionary (with Spanish) stays in `i18n.ts`.
+- **Anything can add a palette command.** A screen calls `registerCommands()` at load and the palette picks it up.
+
+## Run it
 
 ```bash
 npm install
-npm run dev        # local dev server
-npm run typecheck  # TypeScript check
-npm run build      # static build into dist/
+npm run dev        # http://localhost:5173
+npm run typecheck
+npm run build      # static site in dist/
+npm run preview    # serve the build
 ```
 
-## Deploy
+Pushing to `main` builds and publishes to GitHub Pages (`.github/workflows/deploy.yml`).
+Asset paths are relative, so the same build works from
+`office212.github.io/dvs-field-suite/` or from the root of a custom domain. The first
+time, set **Settings → Pages → Source** to **GitHub Actions**.
 
-Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the site
-and publishes `dist/` to GitHub Pages. The build uses relative asset paths, so
-it works unchanged from a project subpath
-(`https://office212.github.io/dvs-field-suite/`) or a custom domain root.
+On a phone: open the site, then *Add to Home Screen*. From then on it starts like an app
+and works with no signal.
 
-In the repo settings, set **Settings → Pages → Source** to **GitHub Actions**
-once, before the first deploy.
+## Backups
 
-## Layout
+All data is on the device, so back it up: **Setup → Data → Export backup** writes one
+JSON file with every job, photo, signature, appointment, expense, part, template and
+setting. Import merges by id, so restoring onto a phone that already has data never
+overwrites anything.
 
-- `src/lib/dvs/` — domain logic: `types`, `calc` (airflow math, pricing),
-  `content` (catalog, hazards, actions), `i18n` (en/he/es copy), `report`
-  (customer message, follow-up, Housecall Pro note), `share`, `photos`
-  (compression), `store` (zustand state), `idb` (IndexedDB persistence).
-- `src/components/dvs/` — screens and panels, certificate, signature pad.
-- `src/App.tsx` — app shell (header, navigation, dialogs).
-- `public/` — PWA manifest, service worker, icons.
+## What's next
+
+- [ ] Optional sync between two phones (a helper and the boss) over a shared folder
+- [ ] Booster-fan and full re-route quotes with a parts list
+- [ ] Printable monthly statement for landlords with several units
+- [ ] Photo annotations (circle the crushed spot, the nest, the gap)
+
+---
+
+<sub>Built for Dryer Vent Services, Staten Island and the rest of NY / NJ. If you clean
+vents somewhere else and want to use it, change the business details in Setup and it's yours.</sub>

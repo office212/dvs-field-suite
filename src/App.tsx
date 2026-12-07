@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { STORAGE_ERROR_EVENT, requestPersistence } from "@/lib/dvs/idb";
 import { saveWithToast } from "@/lib/dvs/actions";
+import "@/lib/dvs/demo";
 import { cn } from "@/lib/cn";
 import { AirPanel, DispatchPanel, EvidencePanel, IntakePanel, JobsOverlay, QuotePanel, WorkPanel } from "@/components/dvs/panels";
 import { CommandPalette } from "@/components/dvs/CommandPalette";
@@ -296,6 +297,18 @@ export default function App() {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme === "dark" ? "#070B14" : "#FFFFFF");
   }, [theme, accent, fontScale]);
+
+  // Deep links from the installed app's shortcuts: ?screen=schedule, ?action=new.
+  useEffect(() => {
+    if (!hydrated) return;
+    const params = new URLSearchParams(location.search);
+    const target = params.get("screen");
+    if (target && (DESTINATIONS.some((item) => item.id === target) || STEPS.some((step) => step.id === target))) {
+      setScreen(target as Screen);
+    }
+    if (params.get("action") === "new") setConfirm({ kind: "new" });
+    if (params.has("screen") || params.has("action")) history.replaceState(null, "", location.pathname);
+  }, [hydrated, setScreen, setConfirm]);
 
   // Scroll to the top whenever the screen changes, like a real page change.
   useEffect(() => {

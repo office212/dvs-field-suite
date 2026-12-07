@@ -12,6 +12,7 @@ import {
 import { t } from "@/lib/dvs/i18n";
 import { jobMetrics } from "@/lib/dvs/report";
 import type { Job, ReportLang, Settings } from "@/lib/dvs/types";
+import { QrCode } from "./extras";
 
 const LOCALES: Record<ReportLang, string> = { en: "en-US", es: "es-US", he: "he-IL" };
 
@@ -56,6 +57,9 @@ export function Certificate({
           <p className="text-sm text-paper-muted">
             {settings.site} · {settings.email}
           </p>
+          {settings.licenseNo?.trim() ? (
+            <p className="mt-1 font-mono text-xs text-paper-muted">Lic. {settings.licenseNo.trim()}</p>
+          ) : null}
         </div>
         <div className="shrink-0 text-end">
           <p className="inline-block rounded-md bg-ink px-2 py-1 text-xs font-bold tracking-wide text-paper uppercase">
@@ -161,6 +165,12 @@ export function Certificate({
                 <span className="font-mono">{money(sum.tax)}</span>
               </div>
             ) : null}
+            {sum.tip > 0 ? (
+              <div className="flex justify-between gap-3">
+                <span>{lang === "he" ? "טיפ" : lang === "es" ? "Propina" : "Tip"}</span>
+                <span className="font-mono">{money(sum.tip)}</span>
+              </div>
+            ) : null}
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-paper-line pt-2 text-base font-extrabold">
             <span>{t(lang, "total")}</span>
@@ -195,11 +205,14 @@ export function Certificate({
           </p>
           <p className="mt-2 text-paper-muted">{t(lang, "thanks")}</p>
           {settings.reviewLink.trim() ? (
-            <p className="mt-2 text-xs break-all text-paper-muted">
-              {t(lang, "reviewAsk")}
-              <br />
-              <span className="font-semibold text-paper-ink">{settings.reviewLink.trim()}</span>
-            </p>
+            <div className="mt-2 flex items-center justify-end gap-3">
+              <p className="text-xs break-all text-paper-muted">
+                {t(lang, "reviewAsk")}
+                <br />
+                <span className="font-semibold text-paper-ink">{settings.reviewLink.trim()}</span>
+              </p>
+              <QrCode text={settings.reviewLink.trim()} size={76} className="shrink-0 rounded-md border border-paper-line" />
+            </div>
           ) : null}
         </div>
       </footer>
