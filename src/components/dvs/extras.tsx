@@ -1,3 +1,4 @@
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { ChevronLeft, ChevronRight, Mic, MicOff, X } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -137,6 +138,7 @@ export function Lightbox({
   onClose: () => void;
   onIndex: (index: number) => void;
 }) {
+  useBackLayer(index !== null, onClose);
   useEffect(() => {
     if (index === null) return;
     function onKey(event: KeyboardEvent) {

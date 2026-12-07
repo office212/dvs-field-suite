@@ -1,3 +1,4 @@
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { FileSignature, Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -117,6 +118,7 @@ function PrintOverlay({ proposal }: { proposal: Proposal }) {
   const chosen = chosenOption(proposal);
   const [scope, setScope] = useState<"all" | "chosen">(chosen ? "chosen" : "all");
 
+  useBackLayer(true, () => useProposalsUi.getState().print(null));
   useEffect(() => {
     document.body.dataset.printing = "doc";
     const onKey = (event: KeyboardEvent) => {

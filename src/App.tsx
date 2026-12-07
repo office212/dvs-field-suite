@@ -1,3 +1,4 @@
+import { startBackStack } from "@/lib/dvs/backstack";
 import { PaymentSheets } from "@/components/dvs/payments";
 import { SyncSheet } from "@/components/dvs/sync/SyncSheet";
 import { MarketingScreen } from "@/components/dvs/screens/Marketing";
@@ -313,6 +314,11 @@ export default function App() {
   const onStep = isStep(screen);
 
   useShortcuts();
+
+  // The phone's Back button steps back inside the app instead of leaving it.
+  useEffect(() => {
+    if (hydrated) startBackStack();
+  }, [hydrated]);
 
   // Load persisted state (IndexedDB) once, then reveal the app.
   useEffect(() => {

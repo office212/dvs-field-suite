@@ -1,3 +1,4 @@
+import { useBackLayer } from "@/lib/dvs/backstack";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -322,6 +323,7 @@ export function Sheet({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  useBackLayer(open, onClose);
   if (!open) return null;
   return (
     <div
