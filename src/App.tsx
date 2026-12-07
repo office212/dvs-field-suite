@@ -604,10 +604,10 @@ export default function App() {
 
         <main key={onStep ? "visit" : screen} className="screen-in mx-auto max-w-5xl space-y-4 px-4 pt-4 pb-32 lg:pb-12">
           {onStep ? (
-            <>
+            <ErrorBoundary resetKey={screen} lang={uiLang} onHome={() => setScreen("home")}>
               <Pulse />
               <StepBar />
-            </>
+            </ErrorBoundary>
           ) : null}
           <ErrorBoundary resetKey={screen} lang={uiLang} onHome={() => setScreen("home")}>
             {onStep ? (
@@ -719,6 +719,7 @@ export default function App() {
         position="top-center"
         theme={theme}
         richColors
+        visibleToasts={3}
         closeButton
         mobileOffset={{ top: "calc(env(safe-area-inset-top) + 8px)" }}
         toastOptions={{ classNames: { toast: "dvs-toast" } }}

@@ -85,7 +85,11 @@ export function SignSheet({
                 </span>
                 <span className="shrink-0 text-end font-mono" dir="ltr">
                   <span className="block font-extrabold">{money(totals.total)}</span>
-                  {totals.deposit > 0 ? <span className="block text-xs text-muted">{money(totals.deposit)}</span> : null}
+                  {totals.deposit > 0 ? (
+                    <span className="block text-xs text-muted">
+                      {L("Deposit {amount}", "מקדמה {amount}", { amount: money(totals.deposit) })}
+                    </span>
+                  ) : null}
                 </span>
               </button>
             );
