@@ -1,3 +1,4 @@
+import { OnMyWay } from "../home/OnMyWay";
 import {
   AlertTriangle,
   CalendarClock,
@@ -310,8 +311,6 @@ function QuickActions() {
 function NextUp({ appt, now }: { appt: Appointment; now: Date }) {
   const L = useTx();
   const lang = useDvs((state) => state.settings.uiLang);
-  const settings = useDvs((state) => state.settings);
-  const templates = useDvs((state) => state.templates);
   const setConfirm = useDvs((state) => state.setConfirm);
   const startsIn = minutesOfDay(appt.time) - nowMinutes(now);
   const countdown =
@@ -320,11 +319,6 @@ function NextUp({ appt, now }: { appt: Appointment; now: Date }) {
       : startsIn > -10
         ? L("now", "עכשיו")
         : L("started {time} ago", "התחיל לפני {time}", { time: formatDuration(-startsIn) });
-  const onWay = templates.find((item) => item.id === "tpl-onway");
-  const firstName = appt.clientName.trim().split(/\s+/)[0] || "there";
-  const onWayText = onWay
-    ? fillTemplate(onWay.body, { ...baseVars(settings), name: firstName, address: appt.clientAddress, time: appt.time })
-    : `Hi ${firstName}, this is ${settings.techName}. I'm on my way.`;
   return (
     <section className="rounded-xl border-2 border-accent bg-surface p-4" aria-label={L("Next up", "הבא בתור")}>
       <div className="flex items-start justify-between gap-3">
@@ -344,8 +338,9 @@ function NextUp({ appt, now }: { appt: Appointment; now: Date }) {
           <Play className="size-4" />
           {L("Start visit", "התחל ביקור")}
         </Btn>
-        <ContactRow phone={appt.clientPhone} address={appt.clientAddress} message={onWayText} />
+        <ContactRow phone={appt.clientPhone} address={appt.clientAddress} />
       </div>
+      <OnMyWay appt={appt} />
     </section>
   );
 }
