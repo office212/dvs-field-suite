@@ -1,3 +1,4 @@
+import { MarketingScreen } from "@/components/dvs/screens/Marketing";
 import { ProposalsScreen } from "@/components/dvs/screens/Proposals";
 import { Logo, LogoMark } from "@/components/dvs/Logo";
 import {
@@ -26,6 +27,7 @@ import "@/lib/dvs/demo";
 import { cn } from "@/lib/cn";
 import { AirPanel, DispatchPanel, EvidencePanel, IntakePanel, JobsOverlay, QuotePanel, WorkPanel } from "@/components/dvs/panels";
 import { SafetyChecklist } from "@/components/dvs/Checklist";
+import { InspectionPanel } from "@/components/dvs/inspection/InspectionPanel";
 import { Background } from "@/components/dvs/Background";
 import { ErrorBoundary } from "@/components/dvs/ErrorBoundary";
 import { CommandPalette } from "@/components/dvs/CommandPalette";
@@ -268,6 +270,8 @@ function ScreenBody({ screen }: { screen: Screen }) {
       return <PlansScreen />;
     case "proposals":
       return <ProposalsScreen />;
+    case "marketing":
+      return <MarketingScreen />;
     case "intake":
       return <IntakePanel />;
     case "air":
@@ -276,6 +280,7 @@ function ScreenBody({ screen }: { screen: Screen }) {
       return (
         <>
           <SafetyChecklist />
+          <InspectionPanel />
           <WorkPanel />
           <EvidencePanel />
         </>

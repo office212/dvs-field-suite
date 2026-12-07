@@ -1,7 +1,19 @@
 import { addMonthsISO, formatISODate, isoFromDate, money, pricedLines, todayISO, totals } from "@/lib/dvs/calc";
 import { byId, COMPANY, DRYERS, HAZARDS, TERMINATIONS } from "@/lib/dvs/content";
 import { t } from "@/lib/dvs/i18n";
-import type { Job, PlanTier, ReportLang, ServicePlan, Settings } from "@/lib/dvs/types";
+import {
+  CODE_DISCLAIMER,
+  effectiveAnswers,
+  INSPECTION_GROUPS,
+  itemsIn,
+  LENGTH_ITEM,
+  readInspection,
+  scoreInspection,
+  SEVERITY_LABEL,
+  VERDICT_LABEL,
+  type InspectionScore,
+} from "@/lib/dvs/inspection";
+import type { Inspection, InspectionAnswer, Job, PlanTier, ReportLang, ServicePlan, Settings } from "@/lib/dvs/types";
 import { Block, Items, Letterhead, Page, Party, SignatureLine, Totals, type TotalRow } from "./paper";
 import { d, DOC_LOCALES, type DocKey } from "./strings";
 
@@ -434,6 +446,169 @@ export function PlanDoc({ plan, settings, lang }: { plan: ServicePlan; settings:
           <div className="w-28">
             <SignatureLine label={L("date")} />
           </div>
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Code inspection report                                              */
+/* ------------------------------------------------------------------ */
+
+const MATERIAL_KEY: Record<Inspection["run"]["material"], DocKey> = {
+  rigid: "matRigid",
+  "semi-rigid": "matSemiRigid",
+  foil: "matFoil",
+  vinyl: "matVinyl",
+  unknown: "matUnknown",
+};
+
+const ANSWER_KEY: Record<InspectionAnswer, DocKey> = { pass: "ansPass", fail: "ansFail", na: "ansNa" };
+
+/** "39.5 / 35 ft (code default) · Over the limit" — shared by the report and the certificate. */
+export function lengthLine(score: InspectionScore, lang: ReportLang) {
+  const len = score.length;
+  if (len.pass === null) return d(lang, "notMeasured");
+  const source = d(lang, len.source === "manufacturer" ? "manufacturerLimit" : "codeDefault");
+  return `${len.developed} / ${len.allowed} ft (${source}) · ${d(lang, len.pass ? "lengthOk" : "lengthOver")}`;
+}
+
+function verdictInk(score: InspectionScore) {
+  return score.verdict === "unsafe" ? "text-paper-danger-ink" : score.verdict === "pass" ? "text-paper-ok-ink" : "";
+}
+
+export function InspectionDoc({ job, settings, lang }: { job: Job; settings: Settings; lang: ReportLang }) {
+  const L = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
+  const insp = readInspection(job.inspection);
+  if (!insp) return null;
+  const score = scoreInspection(insp);
+  const answers = effectiveAnswers(insp);
+  const inspectedOn = isoFromDate(new Date(insp.at));
+  const runRows: [string, string][] = [
+    [L("straightRun"), `${insp.run.straightFt} ft`],
+    [L("bends90"), String(insp.run.elbows90)],
+    [L("bends45"), String(insp.run.elbows45)],
+    [L("diameter"), `${insp.run.diameterIn} in`],
+    [L("material"), L(MATERIAL_KEY[insp.run.material] ?? "matUnknown")],
+    [L("developedLength"), `${score.length.developed} ft`],
+  ];
+
+  return (
+    <Page lang={lang}>
+      <Letterhead
+        settings={settings}
+        lang={lang}
+        title={L("inspectionReport")}
+        meta={[
+          [L("number"), job.id],
+          [L("inspectedOn"), fmt(Number.isNaN(Date.parse(insp.at)) ? job.serviceDate : inspectedOn, lang)],
+          [L("grade"), score.grade],
+        ]}
+      />
+      <div className="mt-6 grid gap-6 sm:grid-cols-2">
+        <Party label={L("preparedFor")} lines={[job.clientName || t(lang, "valued"), job.clientPhone]} />
+        <Party label={L("serviceAt")} lines={[job.clientAddress || COMPANY.region, systemLine(job, lang)]} />
+      </div>
+      <p className="doc-row mt-6">{L("inspectionIntro")}</p>
+
+      <div className="doc-row mt-6 flex flex-wrap items-center gap-5 rounded-lg border-2 border-paper-ink px-4 py-3">
+        <div className={`font-mono text-5xl leading-none font-black ${verdictInk(score)}`}>{score.answered ? score.grade : "–"}</div>
+        <div className="min-w-0 flex-1">
+          <p className={`text-base font-extrabold ${verdictInk(score)}`}>{VERDICT_LABEL[score.verdict][lang]}</p>
+          <p className="text-paper-muted">
+            {L("score")} {score.score}/100 · {L("checked")} {score.passed + score.failed} · {L("passedCount")} {score.passed} ·{" "}
+            {L("failedCount")} {score.failed} · {L("hazardsCount")} {score.hazards}
+          </p>
+          <p className="mt-1">
+            <span className="font-semibold">{L("lengthCheck")}: </span>
+            <bdi className={score.length.pass === false ? "font-semibold text-paper-danger-ink" : ""}>{lengthLine(score, lang)}</bdi>
+          </p>
+        </div>
+      </div>
+
+      <Block title={L("theRun")}>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border border-paper-line p-3 sm:grid-cols-3">
+          {runRows.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-xs text-paper-muted">{label}</dt>
+              <dd className="font-semibold">
+                <bdi>{value}</bdi>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Block>
+
+      <Block title={L("itemsToFix")}>
+        {score.failures.length === 0 ? (
+          <p>{L("noFailures")}</p>
+        ) : (
+          <ol className="space-y-3">
+            {score.failures.map(({ item, note }, index) => (
+              <li key={item.id} className="doc-row rounded-lg border border-paper-line p-3">
+                <p className="font-bold">
+                  {index + 1}.{" "}
+                  <span className={item.severity === "hazard" ? "text-paper-danger-ink" : ""}>[{SEVERITY_LABEL[item.severity][lang]}]</span>{" "}
+                  {item.text[lang]}
+                </p>
+                {note ? (
+                  <p className="mt-1">
+                    <span className="font-semibold">{L("noteLabel")}: </span>
+                    <bdi>{note}</bdi>
+                  </p>
+                ) : null}
+                <p className="mt-1 text-paper-muted">
+                  <span className="font-semibold">{L("whyMatters")}: </span>
+                  {item.why[lang]}
+                </p>
+                <p className="mt-1">
+                  <span className="font-semibold">{L("recommendedFix")}: </span>
+                  {item.fix[lang]}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Block>
+
+      <Block title={L("fullChecklist")}>
+        <table className="w-full border-collapse text-xs sm:text-sm">
+          <tbody>
+            {INSPECTION_GROUPS.map((group) => {
+              const items = group.id === "length" ? [LENGTH_ITEM, ...itemsIn(group.id)] : itemsIn(group.id);
+              return [
+                <tr key={group.id} className="doc-row border-b-2 border-paper-ink">
+                  <th colSpan={2} className="pt-3 pb-1 text-start text-xs font-bold tracking-wide uppercase">
+                    {group.name[lang]}
+                  </th>
+                </tr>,
+                ...items.map((item) => {
+                  const answer = answers[item.id];
+                  return (
+                    <tr key={item.id} className="doc-row border-b border-paper-line align-top">
+                      <td className="py-1.5 pe-3">{item.text[lang]}</td>
+                      <td
+                        className={`w-24 py-1.5 text-end font-semibold whitespace-nowrap ${
+                          answer === "fail" ? "text-paper-danger-ink" : answer === "pass" ? "text-paper-ok-ink" : "text-paper-muted"
+                        }`}
+                      >
+                        {answer ? L(ANSWER_KEY[answer]) : L("ansOpen")}
+                      </td>
+                    </tr>
+                  );
+                }),
+              ];
+            })}
+          </tbody>
+        </table>
+      </Block>
+
+      <p className="doc-row mt-6 rounded-lg bg-paper-soft px-4 py-3 text-xs">{CODE_DISCLAIMER[lang]}</p>
+      <div className="doc-row mt-8 flex flex-wrap gap-6">
+        <SignatureLine label={`${L("inspectedBy")}${settings.techName.trim() ? `: ${settings.techName.trim()}` : ""}`} />
+        <div className="w-32">
+          <SignatureLine label={L("date")} />
         </div>
       </div>
     </Page>
