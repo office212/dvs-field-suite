@@ -6,6 +6,7 @@ import {
   MESSAGE_VARS,
   PRESETS,
   TAG_PREFIX,
+  assignVariants,
   fillMessage,
   forChannel,
   newCampaign,
@@ -32,10 +33,10 @@ type Step = 0 | 1 | 2 | 3;
 export function CampaignWizard() {
   const wizard = useMarketingUi((s) => s.wizard);
   if (!wizard) return null;
-  return <WizardBody key={wizard.nonce} initialSegment={wizard.segment} />;
+  return <WizardBody key={wizard.nonce} initialSegment={wizard.segment} initialPreset={wizard.preset ?? null} />;
 }
 
-function WizardBody({ initialSegment }: { initialSegment: string | null }) {
+function WizardBody({ initialSegment, initialPreset }: { initialSegment: string | null; initialPreset: string | null }) {
   const L = useTx();
   const settings = useDvs((s) => s.settings);
   const uiLang = settings.uiLang;
@@ -49,7 +50,7 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
     return segmentById(audience, segmentId, uiLang)?.preset ?? seasonalPreset();
   };
   const startLang: ReportLang = uiLang === "he" ? "he" : "en";
-  const startPreset = presetById(firstPreset(initialSegment))!;
+  const startPreset = presetById(initialPreset ?? undefined) ?? presetById(firstPreset(initialSegment))!;
 
   const [step, setStep] = useState<Step>(initialSegment ? 1 : 0);
   const [segmentId, setSegmentId] = useState<string>(initialSegment ?? "due");
@@ -62,6 +63,8 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
   const [name, setName] = useState(startPreset.label[uiLang === "he" ? "he" : "en"]);
   const [sample, setSample] = useState(0);
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
+  const [abOn, setAbOn] = useState(false);
+  const [messageB, setMessageB] = useState("");
 
   const segment = useMemo(() => segmentById(audience, segmentId, uiLang), [audience, segmentId, uiLang]);
   const reachable = useMemo(() => (segment ? forChannel(segment.people, channel) : []), [segment, channel]);
@@ -81,6 +84,8 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
     setMessage(preset.body[nextLang]);
     setSubject(preset.subject[nextLang]);
     setName(preset.label[uiLang === "he" ? "he" : "en"]);
+    setAbOn(false);
+    setMessageB("");
   };
 
   const pickSegment = (id: string) => {
@@ -93,6 +98,12 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
 
   const insertVar = (key: string) => setMessage((m) => `${m}${m.endsWith(" ") || !m ? "" : " "}{${key}}`);
 
+  const useB = abOn && messageB.trim().length > 0 && messageB.trim() !== message.trim();
+  const previewB = fillMessage(
+    messageB,
+    personVars(samplePerson ?? { name: uiLang === "he" ? "דנה כהן" : "Maria Russo", lastVisit: "" }, settings, lang),
+  );
+
   const create = (startNow: boolean) => {
     if (!segment || chosen.length === 0) return;
     const campaign = newCampaign({
@@ -103,7 +114,8 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
       subject: channel === "email" ? subject : undefined,
       lang,
       presetId,
-      recipients: chosen.map((p) => recipientFrom(p, settings, lang)),
+      messageB: useB ? messageB : undefined,
+      recipients: useB ? assignVariants(chosen.map((p) => recipientFrom(p, settings, lang))) : chosen.map((p) => recipientFrom(p, settings, lang)),
     });
     upsert("campaigns", campaign);
     toast.success(L("Campaign ready: {n} people", "הקמפיין מוכן: {n} אנשים", { n: chosen.length }));
@@ -307,6 +319,46 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
             ))}
           </div>
 
+          <div className="rounded-xl border border-dashed border-line p-3">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-accent"
+                checked={abOn}
+                onChange={(e) => {
+                  setAbOn(e.target.checked);
+                  if (e.target.checked && !messageB.trim()) setMessageB(message);
+                }}
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-bold">{L("A/B test a second message", "בדיקת A/B עם הודעה שנייה")}</span>
+                <span className="block text-xs text-muted">
+                  {L("Every other person gets version B. Results show which one booked more jobs.", "כל אדם שני מקבל את גרסה B. התוצאות יראו איזו הביאה יותר עבודות.")}
+                </span>
+              </span>
+            </label>
+            {abOn ? (
+              <div className="mt-2 space-y-2">
+                <Field label={L("Message B", "הודעה B")}>
+                  <textarea
+                    className={cn(controlClass, "h-28 resize-y py-2 leading-relaxed")}
+                    value={messageB}
+                    onChange={(e) => setMessageB(e.target.value)}
+                    dir={lang === "he" ? "rtl" : "ltr"}
+                  />
+                </Field>
+                {messageB.trim() && messageB.trim() !== message.trim() ? (
+                  <p className="rounded-lg bg-surface-2 p-2 text-xs leading-relaxed break-words whitespace-pre-wrap text-muted" dir={lang === "he" ? "rtl" : "ltr"}>
+                    <span className="font-bold text-fg">B · </span>
+                    {previewB}
+                  </p>
+                ) : (
+                  <p className="text-xs font-semibold text-warn">{L("Change version B so the two differ.", "שנו את גרסה B כך שתהיה שונה.")}</p>
+                )}
+              </div>
+            ) : null}
+          </div>
+
           <div className="rounded-xl border border-line bg-surface-2 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="min-w-0 truncate text-xs font-bold tracking-widest text-faint uppercase">
@@ -350,7 +402,10 @@ function WizardBody({ initialSegment }: { initialSegment: string | null }) {
           excluded={excluded}
           setExcluded={setExcluded}
           channel={channel}
-          summary={L("{n} of {total} selected", "{n} מתוך {total} נבחרו", { n: chosen.length, total: reachable.length })}
+          summary={
+            L("{n} of {total} selected", "{n} מתוך {total} נבחרו", { n: chosen.length, total: reachable.length }) +
+            (useB ? ` · ${L("A: {a}, B: {b}", "A: {a}, B: {b}", { a: Math.ceil(chosen.length / 2), b: Math.floor(chosen.length / 2) })}` : "")
+          }
         />
       ) : null}
     </Sheet>

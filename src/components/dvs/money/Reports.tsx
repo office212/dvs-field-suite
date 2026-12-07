@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ClipboardCopy, FileDown, FileSpreadsheet } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, ClipboardCopy, FileDown, FileSpreadsheet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -6,7 +6,13 @@ import { formatISODate, money, todayISO } from "@/lib/dvs/calc";
 import { download, jobsCsv, toCsv } from "@/lib/dvs/exporters";
 import {
   billable,
+  cardFees,
   categoryLabel,
+  journalCsv,
+  mileageSummary,
+  monthlyPnl,
+  monthlyPnlCsv,
+  quickbooksCsv,
   expensesCsv,
   expensesIn,
   inPeriod,
@@ -27,6 +33,7 @@ import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
 import type { Job } from "@/lib/dvs/types";
 import { Btn, Field, Section, Segment, controlClass } from "../ui";
+import { MonthlyPnlTable, TaxHelper, TipsReport } from "./ReportExtras";
 
 function periodName(kind: PeriodKind, period: Period, locale: string) {
   const [y, m] = period.from.split("-").map(Number);
@@ -44,6 +51,7 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
   const L = useTx();
   const lang = useDvs((state) => state.settings.uiLang);
   const business = useDvs((state) => state.settings.businessName);
+  const feePct = useDvs((state) => state.settings.cardFeePct);
   const expenses = useDvs((state) => state.expenses);
   const locale = localeOf(lang);
   const today = todayISO();
@@ -58,6 +66,9 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
   const taxRows = salesTaxSummary(jobs, period);
   const name = periodName(kind, period, locale);
   const stamp = fileStamp(period);
+  const miles = mileageSummary(expenses, period);
+  const fees = cardFees(jobs, period, feePct);
+  const year = Number(period.to.slice(0, 4));
 
   const copy = async () => {
     const ok = await copyText(`${pnlText(pnl, lang, business || "DVS")}\n(${name})`);
@@ -75,6 +86,8 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
       toCsv(["Sales tax rate %", "Jobs", "Taxable sales", "Tax collected"], salesTaxSummary(jobs, year).map((r) => [r.rate, r.jobs, r.taxable.toFixed(2), r.tax.toFixed(2)])),
       "JOBS\r\n" + jobsCsv(yearJobs),
       "EXPENSES\r\n" + expensesCsv(yearExpenses),
+      "BY MONTH\r\n" + monthlyPnlCsv(monthlyPnl(jobs, expenses, Number(year.from.slice(0, 4)))),
+      toCsv(["Mileage", "Value"], [["Miles", mileageSummary(expenses, year).miles], ["Trips", mileageSummary(expenses, year).trips], ["Deduction (USD)", mileageSummary(expenses, year).amount.toFixed(2)]]),
     ];
     download(`dvs-year-end-${year.from.slice(0, 4)}.csv`, sections.join("\r\n\r\n"), "text/csv");
   };
@@ -128,6 +141,7 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
         <p className="mb-2 text-xs text-faint">{L("{n} jobs, by service date", "{n} עבודות, לפי תאריך שירות", { n: pnl.jobCount })}</p>
         {line(L("Sales before discounts", "מכירות לפני הנחות"), pnl.subtotal)}
         {line(L("Discounts", "הנחות"), pnl.discounts, { negative: true })}
+        {pnl.refunds > 0 ? line(L("Refunds", "החזרים"), pnl.refunds, { negative: true }) : null}
         {line(L("Net sales", "מכירות נטו"), pnl.netSales, { strong: true })}
         {line(L("Tips", "טיפים"), pnl.tips)}
         <div className="mt-3">
@@ -153,6 +167,22 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
         <div className="mt-3 text-sm">
           {line(L("Collected in period", "נגבה בתקופה"), pnl.collected, { muted: true })}
           {line(L("Gross receipts incl. tax and tips", "תקבולים ברוטו כולל מס וטיפים"), pnl.grossReceipts, { muted: true })}
+          {miles.trips > 0 ? (
+            <div className="flex items-baseline justify-between gap-3 py-1.5 text-muted">
+              <span className="text-sm">{L("Mileage ({m} mi, {n} trips)", "קילומטראז׳ ({m} מייל, {n} נסיעות)", { m: miles.miles, n: miles.trips })}</span>
+              <span dir="ltr" className="font-mono text-sm">
+                {money(miles.amount)}
+              </span>
+            </div>
+          ) : null}
+          {fees > 0 ? (
+            <div className="flex items-baseline justify-between gap-3 py-1.5 text-muted">
+              <span className="text-sm">{L("Card fees, est. ({p}%) — log them as an expense", "עמלות כרטיס, הערכה ({p}%) — רשמו כהוצאה", { p: feePct })}</span>
+              <span dir="ltr" className="font-mono text-sm">
+                {money(fees)}
+              </span>
+            </div>
+          ) : null}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Btn onClick={() => void copy()}>
@@ -210,7 +240,15 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
         <p className="mt-2 text-xs text-faint">{L("Collected for the state — not part of profit.", "נגבה עבור המדינה — לא חלק מהרווח.")}</p>
       </Section>
 
-      <Section title={L("For the accountant", "לרואה החשבון")}>
+      <TipsReport jobs={jobs} period={period} name={name} />
+
+      <MonthlyPnlTable jobs={jobs} year={year} />
+
+      <div id="money-taxes" className="scroll-mt-24">
+        <TaxHelper jobs={jobs} year={year} />
+      </div>
+
+      <Section title={L("For the accountant", "לרואה החשבון")} icon={<BookOpen />}>
         <p className="mb-3 text-sm text-muted">
           {L(
             "One CSV with the {y} summary, sales tax, every job and every expense.",
@@ -230,7 +268,19 @@ export function ReportsTab({ jobs }: { jobs: Job[] }) {
           >
             <FileDown className="size-4" /> {L("Jobs CSV", "עבודות CSV")}
           </Btn>
+          <Btn onClick={() => download(`dvs-quickbooks-${stamp}.csv`, quickbooksCsv(jobs, expenses, period), "text/csv")} title={L("Date, Description, Amount — QuickBooks bank upload", "תאריך, תיאור, סכום — העלאה ל-QuickBooks")}>
+            <FileDown className="size-4" /> {L("QuickBooks CSV · {p}", "QuickBooks CSV · {p}", { p: name })}
+          </Btn>
+          <Btn onClick={() => download(`dvs-journal-${stamp}.csv`, journalCsv(jobs, expenses, period), "text/csv")}>
+            <FileDown className="size-4" /> {L("Journal CSV · {p}", "יומן CSV · {p}", { p: name })}
+          </Btn>
         </div>
+        <p className="mt-2 text-xs text-faint">
+          {L(
+            "QuickBooks: Banking → Upload transactions → pick this file. Money in is positive, money out negative. The journal has every sale, payment, expense and refund with its account.",
+            "QuickBooks: Banking ← Upload transactions ← בחרו את הקובץ. כסף נכנס חיובי, יוצא שלילי. היומן כולל כל מכירה, תשלום, הוצאה והחזר עם החשבון שלו.",
+          )}
+        </p>
       </Section>
     </div>
   );

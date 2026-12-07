@@ -77,7 +77,42 @@ export type Job = {
   /* v7 */
   /** Hand-drawn sketch of the vent run (owned by src/lib/dvs/diagram.ts). */
   diagram: VentDiagram | null;
+  /** Money (ledger.ts): dated part-payments. Their sum is already inside `deposit`. */
+  payments?: JobPayment[];
+  /* visit upgrades (all optional so older saves load as-is) */
+  /** Gate / door / lockbox code for the property. Internal only, never on the customer report. */
+  gateCode?: string;
+  /** How to get in: parking, which door, who lets you in. Internal only. */
+  accessNotes?: string;
+  /** Pets on site ("dog in yard"). Internal only. */
+  pets?: string;
+  /** Dryer make and model, for the manufacturer's max vent length. */
+  dryerBrand?: string;
+  dryerModel?: string;
+  /** Static pressure at the dryer outlet, inches of water column. */
+  staticPressure?: number;
+  /** Exhaust air temperature at the termination, °F. */
+  exhaustTempF?: number;
+  /** Room (intake) air temperature, °F, for the temperature rise. */
+  roomTempF?: number;
+  /** Condition of the lint trap / screen. */
+  lintTrap?: "" | "clean" | "linty" | "clogged" | "torn";
+  /** Van-stock parts put into this job (stock already adjusted when added). */
+  partsUsed?: { stockId: string; name: string; qty: number; unitCost: number }[];
+  /** Minutes spent per work action id. */
+  taskMinutes?: Record<string, number>;
+  /** Photo captions keyed by photoKey(dataUrl), so reordering keeps them attached. */
+  photoNotes?: Record<string, string>;
+  /** When the tech wants to be reminded to send the review ask. */
+  reviewRemindAt?: string | null;
+  /** Language this customer reads reports in. */
+  customerLang?: ReportLang;
+  /** First time the visit reached 100% ready and was saved (for the celebration). */
+  completedAt?: string | null;
 };
+
+/** One part-payment taken after the visit (owned by src/lib/dvs/ledger.ts). */
+export type JobPayment = { at: string; amount: number; method: PayMethod };
 
 /** Owned by src/lib/dvs/diagram.ts. A run from the dryer to the outside, piece by piece. */
 export type VentPieceKind =
@@ -182,6 +217,36 @@ export type Settings = {
   notifyAppts: boolean;
   /** Pre-job safety checklist, editable in Setup. */
   safetyItems: { id: string; text: string }[];
+  /** Documents: numbering, terms and footer text for printed paperwork (docs area). */
+  docPrefs?: DocPrefs;
+  /** Money: share of profit set aside for income tax in the quarterly estimate (%, besides self-employment tax). */
+  estTaxPct?: number;
+  /** Money: cash kept in the drawer as change, left out of the over/short math. */
+  cashFloat?: number;
+  /* crm round (optional) */
+  /** Minutes kept free between visits for driving. */
+  travelBufferMin?: number;
+  /** Last bookable minute of the day (HH:MM). */
+  dayEnd?: string;
+  timeOff?: TimeOff[];
+  waitlist?: WaitItem[];
+  /* growth (all optional so older saves load untouched) */
+  /** Home card ids in the order the owner arranged them. */
+  homeOrder?: string[];
+  /** Home card ids the owner hid. */
+  homeHidden?: string[];
+  /** Revenue goal for a single day; 0 or missing = no daily goal. */
+  dailyGoal?: number;
+  /** Short note pinned to the top of Home (gate codes, "order hoods"...). */
+  pinnedNote?: string;
+  /** Show the weather chip on Home (free Open-Meteo, no key). Default on. */
+  weatherOn?: boolean;
+  /** Referral program: codes handed to happy clients. */
+  referrals?: ReferralCode[];
+  /** Where flyer and door-hanger QR codes point (booking page or site). */
+  bookingUrl?: string;
+  /** Owner's loaded labor cost per hour, for the margin view on the price step. */
+  laborCostHr?: number;
 };
 
 /* ------------------------------------------------------------------ */
@@ -209,6 +274,41 @@ export type Appointment = {
   status: ApptStatus;
   jobId: string | null;
   createdAt: string;
+  /* crm round (all optional so older saves load) */
+  /** Why it was cancelled or missed ("Client rescheduled", "No answer at door"...). */
+  cancelReason?: string;
+  /** Shared by every visit in a repeating series. */
+  seriesId?: string | null;
+  /** Lead this booking came from; saving it marks the lead won. */
+  leadId?: string | null;
+  /** When the day-before reminder went out. */
+  remindedAt?: string | null;
+};
+
+/** Time the tech is not bookable: lunch, a day off, vacation. Stored in settings.timeOff. */
+export type TimeOff = {
+  id: string;
+  /** First and last day, inclusive (YYYY-MM-DD). */
+  from: string;
+  to: string;
+  /** HH:MM window each day; both empty means the whole day. */
+  start: string;
+  end: string;
+  label: string;
+};
+
+/** A client who wants an earlier slot if one opens up. Stored in settings.waitlist. */
+export type WaitItem = {
+  id: string;
+  createdAt: string;
+  name: string;
+  phone: string;
+  address: string;
+  /** "any" | "morning" | "afternoon" */
+  when: "any" | "morning" | "afternoon";
+  /** Earliest day they can do (YYYY-MM-DD), or "". */
+  after: string;
+  note: string;
 };
 
 export type ExpenseCategory =
@@ -231,6 +331,12 @@ export type Expense = {
   vendor: string;
   note: string;
   receipt: string | null;
+  /** Money: repeat cadence. Only the latest expense of a series carries it. */
+  recurring?: "weekly" | "monthly" | "quarterly" | "yearly";
+  /** Money: miles driven, for mileage entries. */
+  miles?: number;
+  /** Money: job id this money was refunded on. Shown as a refund, not an expense. */
+  refundOf?: string;
 };
 
 export type StockItem = {
@@ -242,6 +348,16 @@ export type StockItem = {
   unitCost: number;
   /** Catalog line that consumes one of these each time a job using it is saved. */
   catalogId: string | null;
+  /** Stock: restock up to this many (defaults to twice the minimum). */
+  par?: number;
+  /** Stock: where to buy it. */
+  supplier?: string;
+  /** Stock: product page or reorder link. */
+  url?: string;
+  /** Stock: bin or shelf in the van. */
+  location?: string;
+  /** Stock: last full count (ISO). */
+  countedAt?: string;
 };
 
 export type MessageTemplate = {
@@ -258,6 +374,19 @@ export type CustomCatalogItem = {
   name: Localized;
 };
 
+/** A referral code given to one client; redemptions are found in job / lead notes. */
+export type ReferralCode = {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  createdAt: string;
+  /** Reward the referrer gets per new client ("$20 off next cleaning"). */
+  reward: string;
+  /** Job ids whose referrer reward was already given. */
+  rewarded: string[];
+};
+
 /** Per-client memory that is not derived from jobs: notes, tags, opt-outs. */
 export type ClientNote = {
   key: string; // normalized phone digits, or lowercased address
@@ -265,6 +394,16 @@ export type ClientNote = {
   tags: string[];
   doNotContact: boolean;
   updatedAt: string;
+  /* crm round (optional) */
+  /** This client's history is shown under another client key (merged duplicate). */
+  mergedInto?: string;
+  /** Birthday as MM-DD, for a friendly note. */
+  birthday?: string;
+  email?: string;
+  /** Contact details for a client imported from a vCard / CSV, before any visit. */
+  contact?: { name: string; phone: string; address: string };
+  /** Display name the tech prefers over the one on the jobs. */
+  nameOverride?: string;
 };
 
 export type Accent = "brand" | "orange" | "blue" | "green" | "violet" | "red" | "teal";
@@ -294,6 +433,10 @@ export type ServicePlan = {
   autoRenew: boolean;
   note: string;
   createdAt: string;
+  /** Plans: when it was cancelled (for churn). */
+  cancelledAt?: string;
+  /** Plans: when the last renewal reminder was sent. */
+  remindedAt?: string;
 };
 
 export type LeadSource = "call" | "google" | "referral" | "yelp" | "thumbtack" | "facebook" | "repeat" | "other";
@@ -312,6 +455,14 @@ export type Lead = {
   value: number;
   note: string;
   jobId: string | null;
+  /* crm round (optional) */
+  /** Who referred them, which ad, which neighbour. */
+  sourceDetail?: string;
+  lostReason?: string;
+  /** First time the lead left "new", for speed-to-lead. */
+  contactedAt?: string | null;
+  /** How many times the follow-up was pushed back. */
+  snoozes?: number;
 };
 
 /* ------------------------------------------------------------------ */
@@ -361,6 +512,14 @@ export type Proposal = {
   decidedAt: string | null;
   jobId: string | null;
   leadId: string | null;
+  /** Client signature (PNG data URL) captured when accepting on the tech's phone. */
+  signature?: string | null;
+  /** Name the client typed when signing. */
+  signedName?: string;
+  /** Show a "pay over time" financing note on the printed proposal. */
+  financing?: boolean;
+  /** Last time the owner nudged the client about this proposal. */
+  nudgedAt?: string | null;
 };
 
 /* ------------------------------------------------------------------ */
@@ -381,6 +540,8 @@ export type CampaignRecipient = {
   clientKey?: string;
   /** Per-recipient template values captured at creation ({firstName}, {lastVisit}...). */
   vars?: Record<string, string>;
+  /** A/B test: which message this person got ("a" when missing). */
+  variant?: "a" | "b";
 };
 
 export type Campaign = {
@@ -403,4 +564,27 @@ export type Campaign = {
   startedAt?: string | null;
   /** Email subject line, for email campaigns. */
   subject?: string;
+  /** A/B test: second message, sent to every other recipient. */
+  messageB?: string;
+};
+
+/* ------------------------------------------------------------------ */
+/* Document preferences (docs area)                                    */
+/* ------------------------------------------------------------------ */
+
+export type DocPrefs = {
+  /** Put in front of the job number on invoices, e.g. "INV-". */
+  invoicePrefix?: string;
+  /** Default payment terms in days (0 = due on receipt). */
+  netDays?: number;
+  /** Days an estimate stays valid. */
+  estimateDays?: number;
+  /** EIN or other tax ID printed under the letterhead. */
+  taxId?: string;
+  /** Note printed on every invoice ("Thank you for keeping your home safe"). */
+  invoiceNote?: string;
+  /** Extra terms printed on invoices (late fees, returned checks). */
+  invoiceTerms?: string;
+  /** Workmanship warranty length in months for the warranty card. */
+  warrantyMonths?: number;
 };

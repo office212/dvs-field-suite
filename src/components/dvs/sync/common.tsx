@@ -33,7 +33,7 @@ export function RangePicker({ value, onChange, future }: { value: DateRange; onC
               aria-pressed={on}
               onClick={() => onChange(item.range)}
               className={cn(
-                "min-h-11 rounded-lg border px-3 text-sm font-semibold",
+                "press min-h-11 rounded-lg border px-3 text-sm font-semibold",
                 on ? "border-accent bg-accent text-ink" : "border-line bg-surface-2 text-muted",
               )}
             >

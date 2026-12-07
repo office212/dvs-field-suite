@@ -1,5 +1,20 @@
-import { Check, ChevronLeft, ChevronRight, Clock, MessageCircle, MessageSquareText, Phone, PhoneCall } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Copy,
+  History,
+  MessageCircle,
+  MessageSquareText,
+  Moon,
+  Phone,
+  PhoneCall,
+  Sun,
+  Sunrise,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { formatISODate, money, todayISO } from "@/lib/dvs/calc";
 import {
@@ -18,7 +33,8 @@ import {
 } from "@/lib/dvs/booking";
 import { BRAND } from "@/lib/dvs/brand";
 import { addDaysISO } from "@/lib/dvs/scheduling";
-import { smsUrl, whatsappUrl } from "@/lib/dvs/share";
+import { copyText, downloadIcs, googleCalendarUrl, smsUrl, whatsappUrl } from "@/lib/dvs/share";
+import { d, type DocKey } from "../docs/strings";
 import type { LeadSource, ReportLang } from "@/lib/dvs/types";
 import { BOOKING_LOCALES, bt, heardLabel, type BookingKey } from "./strings";
 
@@ -182,6 +198,115 @@ function readDraft(data: BookingPayload): Draft | null {
 
 const STEPS: BookingKey[] = ["stepServices", "stepWhen", "stepDetails", "stepReview"];
 
+/* ------------------------------------------------------------------ */
+/* Address hints without a server: known towns and ZIPs we serve, plus */
+/* addresses this phone typed before.                                  */
+/* ------------------------------------------------------------------ */
+
+const TOWNS: [string, string][] = [
+  ["Staten Island, NY", "10301"],
+  ["Staten Island, NY", "10302"],
+  ["Staten Island, NY", "10303"],
+  ["Staten Island, NY", "10304"],
+  ["Staten Island, NY", "10305"],
+  ["Staten Island, NY", "10306"],
+  ["Staten Island, NY", "10307"],
+  ["Staten Island, NY", "10308"],
+  ["Staten Island, NY", "10309"],
+  ["Staten Island, NY", "10310"],
+  ["Staten Island, NY", "10312"],
+  ["Staten Island, NY", "10314"],
+  ["Brooklyn, NY", "11209"],
+  ["Brooklyn, NY", "11214"],
+  ["Brooklyn, NY", "11223"],
+  ["Brooklyn, NY", "11229"],
+  ["Brooklyn, NY", "11230"],
+  ["Brooklyn, NY", "11235"],
+  ["Bronx, NY", "10461"],
+  ["Bronx, NY", "10463"],
+  ["Queens, NY", "11375"],
+  ["Manhattan, NY", "10025"],
+  ["Bayonne, NJ", "07002"],
+  ["Jersey City, NJ", "07302"],
+  ["Hoboken, NJ", "07030"],
+  ["Elizabeth, NJ", "07201"],
+  ["Linden, NJ", "07036"],
+  ["Perth Amboy, NJ", "08861"],
+  ["Woodbridge, NJ", "07095"],
+  ["Edison, NJ", "08817"],
+  ["Union, NJ", "07083"],
+  ["Newark, NJ", "07102"],
+];
+
+const CONTACT_KEY = "dvs-booking-contact";
+const LANG_KEY = "dvs-booking-lang";
+
+function readLang(): ReportLang | null {
+  try {
+    const value = localStorage.getItem(LANG_KEY);
+    return value === "en" || value === "es" || value === "he" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+type SavedContact = { name: string; phone: string; address: string; unit: string };
+
+function readContact(): SavedContact | null {
+  try {
+    const raw = localStorage.getItem(CONTACT_KEY);
+    if (!raw) return null;
+    const c = JSON.parse(raw) as Partial<SavedContact>;
+    const s = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+    const out = { name: s(c.name, 80), phone: s(c.phone, 30), address: s(c.address, 200), unit: s(c.unit, 60) };
+    return out.name || out.phone || out.address ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveContact(contact: SavedContact) {
+  try {
+    localStorage.setItem(CONTACT_KEY, JSON.stringify(contact));
+  } catch {
+    /* private mode */
+  }
+}
+
+/** "12 Oak St, stat" → "12 Oak St, Staten Island, NY 10301"…; a bare ZIP finds its town. */
+export function addressSuggestions(input: string, remembered: string[] = []) {
+  const text = input.trim();
+  if (text.length < 2) return remembered.slice(0, 3);
+  const comma = text.lastIndexOf(",");
+  const street = comma >= 0 ? text.slice(0, comma).trim() : "";
+  const query = (comma >= 0 ? text.slice(comma + 1) : text).trim().toLowerCase();
+  const out = remembered.filter((a) => a.toLowerCase().startsWith(text.toLowerCase()) && a !== text);
+  if (!street && !/^\d{3,5}$/.test(query)) {
+    // Still typing the street: offer to finish it with a town once a comma is typed.
+    return out.slice(0, 5);
+  }
+  for (const [town, zip] of TOWNS) {
+    if (!query || town.toLowerCase().startsWith(query) || zip.startsWith(query)) {
+      const full = `${street ? `${street}, ` : ""}${town} ${zip}`;
+      if (!out.includes(full)) out.push(full);
+    }
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+/** US numbers read better as (718) 555-1234; anything else is left as typed. */
+export function formatUsPhone(raw: string) {
+  const digits = raw.replace(/\D/g, "");
+  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  if (local.length !== 10 || /[^\d\s()+.-]/.test(raw)) return raw;
+  return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
+}
+
+function dayPart(start: number): DocKey {
+  return start < 12 * 60 ? "bkMorning" : start < 17 * 60 ? "bkAfternoon" : "bkEvening";
+}
+
 /**
  * The booking page itself, fed directly with a payload. The tech's "Booking
  * link" sheet renders this too, as a live preview (`preview` turns off the
@@ -197,11 +322,18 @@ export function BookingCard({
   onLang?: (lang: ReportLang) => void;
 }) {
   const [initial] = useState(() => (preview ? null : readDraft(data)));
-  const [lang, setLang] = useState<ReportLang>(initial?.lang ?? data.l);
+  // A returning customer gets the language they picked last time on this phone.
+  const [lang, setLang] = useState<ReportLang>(initial?.lang ?? (preview ? null : readLang()) ?? data.l);
   const [step, setStep] = useState(initial?.step ?? 0);
   const [form, setForm] = useState<Form>(initial?.form ?? EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [invalid, setInvalid] = useState<("name" | "phone" | "address")[]>([]);
+  const [lastContact] = useState(() => (preview ? null : readContact()));
+  const [filledFromLast, setFilledFromLast] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const D = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
 
   // The preview follows the tech's language choice.
   useEffect(() => {
@@ -210,7 +342,13 @@ export function BookingCard({
 
   useEffect(() => {
     onLang?.(lang);
-  }, [lang, onLang]);
+    if (preview) return;
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      /* private mode */
+    }
+  }, [lang, onLang, preview]);
 
   useEffect(() => {
     if (preview) return;
@@ -241,12 +379,26 @@ export function BookingCard({
   };
   const next = () => {
     if (step === 2) {
-      if (!form.name.trim() || !phoneDigits || !form.address.trim()) {
-        setError(L("required"));
-        return;
-      }
-      if (phoneDigits.length < 7 || phoneDigits.length > 15) {
-        setError(L("phoneInvalid"));
+      const missing = [
+        ...(!form.name.trim() ? (["name"] as const) : []),
+        ...(!phoneDigits || phoneDigits.length < 7 || phoneDigits.length > 15 ? (["phone"] as const) : []),
+        ...(!form.address.trim() ? (["address"] as const) : []),
+      ];
+      setInvalid(missing);
+      if (missing.length) {
+        setError(
+          missing.length > 1
+            ? L("required")
+            : missing[0] === "name"
+              ? D("bkNameMissing")
+              : missing[0] === "address"
+                ? D("bkAddressMissing")
+                : phoneDigits
+                  ? L("phoneInvalid")
+                  : D("bkPhoneMissing"),
+        );
+        // Put the cursor in the first field that needs attention.
+        if (!preview) document.getElementById(`bk-${missing[0]}`)?.focus();
         return;
       }
     }
@@ -265,8 +417,18 @@ export function BookingCard({
     scrollTop();
   };
   const scrollTop = () => {
-    if (!preview) window.scrollTo({ top: 0, behavior: "smooth" });
+    if (preview) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Screen readers hear the new step's title.
+    requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
   };
+  const remembered = useMemo(() => (lastContact?.address ? [lastContact.address] : []), [lastContact]);
+  const suggestions = useMemo(() => addressSuggestions(form.address, remembered), [form.address, remembered]);
+  const markSent = () => {
+    setSent(true);
+    if (!preview) saveContact({ name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(), unit: form.unit.trim() });
+  };
+  const estimate = data.sv.filter((svc) => form.services.includes(svc.i) && svc.p !== undefined).reduce((sum, svc) => sum + (svc.p ?? 0), 0);
 
   const dayLabel = (date: string) => {
     const today = todayISO();
@@ -342,7 +504,7 @@ export function BookingCard({
               aria-current={index === step ? "step" : undefined}
               className="block w-full text-start disabled:cursor-default"
             >
-              <span className={cn("block h-1.5 rounded-full", index <= step ? "bg-[#C2570B]" : "bg-paper-line")} />
+              <span className={cn("block h-1.5 rounded-full", index <= step ? "bg-accent" : "bg-paper-line")} />
               <span
                 className={cn(
                   "mt-1 block truncate text-[11px] font-bold",
@@ -355,12 +517,15 @@ export function BookingCard({
           </li>
         ))}
       </ol>
+      <p className="px-5 pt-1 text-xs font-semibold text-paper-muted" aria-live="polite">
+        {D("bkStepOf", { n: step + 1, total: STEPS.length })}
+      </p>
 
       <div className="space-y-4 px-5 py-5">
         {step === 0 && data.m ? <p className="rounded-xl bg-paper-soft px-4 py-3 text-sm whitespace-pre-line">{data.m}</p> : null}
 
         {step === 0 ? (
-          <StepBlock title={L("servicesTitle")} hint={data.sv.length ? L("servicesHint") : undefined}>
+          <StepBlock headingRef={headingRef} title={L("servicesTitle")} hint={data.sv.length ? L("servicesHint") : undefined}>
             <div className="grid gap-2">
               {data.sv.map((svc) => {
                 const on = form.services.includes(svc.i);
@@ -372,7 +537,7 @@ export function BookingCard({
                     onClick={() => set("services", on ? form.services.filter((id) => id !== svc.i) : [...form.services, svc.i])}
                     className={cn(
                       "flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 py-3 text-start transition-colors",
-                      on ? "border-[#1B365D] bg-[#1B365D]/5" : "border-paper-line",
+                      on ? "border-navy bg-navy/5" : "border-paper-line",
                     )}
                   >
                     <CheckBox on={on} />
@@ -386,11 +551,21 @@ export function BookingCard({
                 );
               })}
             </div>
+            {form.services.length ? (
+              <p className="mt-3 flex flex-wrap items-baseline justify-between gap-2 text-sm" aria-live="polite">
+                <span className="font-semibold">{D("bkSelected", { n: form.services.length })}</span>
+                {estimate > 0 ? (
+                  <span className="font-bold">
+                    <bdi>{D("bkFromTotal", { price: money(estimate) })}</bdi>
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
           </StepBlock>
         ) : null}
 
         {step === 1 ? (
-          <StepBlock title={L("whenTitle")} hint={days.length ? L("whenHint") : L("noWindows")}>
+          <StepBlock headingRef={headingRef} title={L("whenTitle")} hint={days.length ? L("whenHint") : L("noWindows")}>
             <div className="space-y-4">
               {days.map(([date, starts]) => (
                 <div key={date}>
@@ -404,12 +579,19 @@ export function BookingCard({
                           type="button"
                           aria-pressed={on}
                           onClick={() => set("when", { d: date, t: start })}
+                          aria-label={`${dayLabel(date)}, ${D(dayPart(start))}, ${windowLabel(start, data.wl, locale)}`}
                           className={cn(
-                            "min-h-12 rounded-xl border-2 px-2 text-sm font-bold transition-colors",
-                            on ? "border-[#1B365D] bg-[#1B365D] text-white" : "border-paper-line",
+                            "flex min-h-14 flex-col items-center justify-center rounded-xl border-2 px-2 py-1.5 text-sm font-bold transition-colors",
+                            on ? "border-navy bg-navy text-white" : "border-paper-line",
                           )}
                         >
-                          <span dir="ltr">{windowLabel(start, data.wl, locale)}</span>
+                          <span className={cn("flex items-center gap-1 text-[11px] font-semibold", on ? "text-white/80" : "text-paper-muted")}>
+                            <DayPartIcon start={start} />
+                            {D(dayPart(start))}
+                          </span>
+                          <span dir="ltr" className="whitespace-nowrap">
+                            {compactWindow(start, data.wl, locale)}
+                          </span>
                         </button>
                       );
                     })}
@@ -422,7 +604,7 @@ export function BookingCard({
                 onClick={() => set("when", "any")}
                 className={cn(
                   "flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-4 py-3 text-start",
-                  when === "any" ? "border-[#1B365D] bg-[#1B365D]/5" : "border-dashed border-paper-line",
+                  when === "any" ? "border-navy bg-navy/5" : "border-dashed border-paper-line",
                 )}
               >
                 <PhoneCall className="size-5 shrink-0 text-[#C2570B]" />
@@ -442,20 +624,49 @@ export function BookingCard({
         ) : null}
 
         {step === 2 ? (
-          <StepBlock title={L("detailsTitle")}>
-            <div className="space-y-3">
-              <PaperField label={L("name")}>
+          <StepBlock headingRef={headingRef} title={L("detailsTitle")}>
+            <form
+              className="space-y-3"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                next();
+              }}
+            >
+              {lastContact && !filledFromLast && !form.name && !form.phone && !form.address ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm((prev) => ({ ...prev, ...lastContact }));
+                    setFilledFromLast(true);
+                    setInvalid([]);
+                  }}
+                  className="flex min-h-12 w-full items-center gap-2 rounded-xl border-2 border-dashed border-navy/40 px-4 text-start text-sm font-bold text-navy"
+                >
+                  <History className="size-4 shrink-0" aria-hidden="true" />
+                  {D("bkUseLast")}
+                </button>
+              ) : null}
+              {filledFromLast ? <p className="text-xs font-semibold text-paper-ok-ink">{D("bkFilled")}</p> : null}
+              <PaperField label={L("name")} required={D("bkRequired")}>
                 <input
-                  className={paperControl}
+                  id="bk-name"
+                  required
+                  aria-invalid={invalid.includes("name") || undefined}
+                  className={cn(paperControl, invalid.includes("name") && "border-paper-danger-ink")}
                   value={form.name}
                   maxLength={80}
                   autoComplete="name"
                   onChange={(event) => set("name", event.target.value)}
                 />
               </PaperField>
-              <PaperField label={L("phone")}>
+              <PaperField label={L("phone")} required={D("bkRequired")}>
                 <input
-                  className={cn(paperControl, "font-mono")}
+                  id="bk-phone"
+                  required
+                  aria-invalid={invalid.includes("phone") || undefined}
+                  onBlur={() => set("phone", formatUsPhone(form.phone))}
+                  className={cn(paperControl, "font-mono", invalid.includes("phone") && "border-paper-danger-ink")}
                   dir="ltr"
                   type="tel"
                   inputMode="tel"
@@ -465,9 +676,14 @@ export function BookingCard({
                   onChange={(event) => set("phone", event.target.value)}
                 />
               </PaperField>
-              <PaperField label={L("address")}>
+              <PaperField label={L("address")} required={D("bkRequired")} hint={D("bkAddressHint")} hintId="bk-address-hint">
                 <input
-                  className={paperControl}
+                  id="bk-address"
+                  required
+                  aria-invalid={invalid.includes("address") || undefined}
+                  aria-describedby="bk-address-hint"
+                  list="bk-address-list"
+                  className={cn(paperControl, invalid.includes("address") && "border-paper-danger-ink")}
                   dir="auto"
                   autoComplete="street-address"
                   maxLength={200}
@@ -475,6 +691,11 @@ export function BookingCard({
                   value={form.address}
                   onChange={(event) => set("address", event.target.value)}
                 />
+                <datalist id="bk-address-list">
+                  {suggestions.map((option) => (
+                    <option key={option} value={option} />
+                  ))}
+                </datalist>
               </PaperField>
               <PaperField label={L("unit")}>
                 <input
@@ -503,7 +724,7 @@ export function BookingCard({
                       onClick={() => set("dryer", id)}
                       className={cn(
                         "min-h-11 rounded-lg border-2 px-2 text-sm font-bold",
-                        form.dryer === id ? "border-[#1B365D] bg-[#1B365D] text-white" : "border-paper-line",
+                        form.dryer === id ? "border-navy bg-navy text-white" : "border-paper-line",
                       )}
                     >
                       {label}
@@ -535,16 +756,30 @@ export function BookingCard({
                   ))}
                 </select>
               </PaperField>
-            </div>
+              <button type="submit" className="sr-only" tabIndex={-1}>
+                {L("next")}
+              </button>
+            </form>
           </StepBlock>
         ) : null}
 
         {step === 3 ? (
-          <StepBlock title={L("reviewTitle")} hint={L("reviewHint")}>
+          <StepBlock headingRef={headingRef} title={L("reviewTitle")} hint={L("reviewHint")}>
             <dl className="divide-y divide-paper-line rounded-xl border border-paper-line text-sm">
               <ReviewRow label={L("services")} onEdit={() => goTo(0)} editLabel={L("edit")}>
                 {pickedServices.length ? pickedServices.map((svc) => serviceName(svc, lang)).join(", ") : "—"}
               </ReviewRow>
+              {estimate > 0 ? (
+                <div className="px-4 py-3">
+                  <dt className="sr-only">{D("bkFromTotal", { price: "" })}</dt>
+                  <dd>
+                    <span className="font-bold">
+                      <bdi>{D("bkFromTotal", { price: money(estimate) })}</bdi>
+                    </span>
+                    <span className="block text-xs text-paper-muted">{D("bkPriceNote")}</span>
+                  </dd>
+                </div>
+              ) : null}
               <ReviewRow label={L("when")} onEdit={() => goTo(1)} editLabel={L("edit")}>
                 {request.w ? (
                   <>
@@ -581,7 +816,7 @@ export function BookingCard({
               <SendButton
                 href={whatsappUrl(data.b.p, message)}
                 disabled={preview || !data.b.p}
-                onSent={() => setSent(true)}
+                onSent={markSent}
                 className="bg-[#1F8F4E] text-white"
                 icon={<MessageCircle className="size-5" />}
               >
@@ -590,22 +825,86 @@ export function BookingCard({
               <SendButton
                 href={smsUrl(data.b.p, message)}
                 disabled={preview || !data.b.p}
-                onSent={() => setSent(true)}
-                className="bg-[#1B365D] text-white"
+                onSent={markSent}
+                className="bg-navy text-white"
                 icon={<MessageSquareText className="size-5" />}
                 external={false}
               >
                 {L("sendSms")}
               </SendButton>
             </div>
+            {!preview ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await copyText(message)) {
+                    setCopied(true);
+                    markSent();
+                  }
+                }}
+                className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-paper-line text-sm font-bold"
+              >
+                {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                {copied ? D("bkCopied") : D("bkCopy")}
+              </button>
+            ) : null}
             {preview ? <p className="mt-2 text-center text-xs text-paper-muted">{L("preview")}</p> : null}
             {sent ? (
-              <div className="mt-4 rounded-xl bg-paper-ok px-4 py-3 text-paper-ok-ink">
-                <p className="flex items-center gap-2 font-bold">
-                  <Check className="size-4" />
-                  {L("sentTitle")}
+              <div className="mt-4 rounded-xl border-2 border-paper-ok-ink/30 bg-paper-ok px-4 py-4 text-paper-ink" role="status">
+                <p className="flex items-center gap-2 text-base font-extrabold text-paper-ok-ink">
+                  <Check className="size-5" aria-hidden="true" />
+                  {D("bkDoneTitle")}
                 </p>
                 <p className="mt-1 text-sm">{L("sentBody")}</p>
+                <p className="mt-3 text-xs font-bold tracking-widest text-paper-muted uppercase">{D("bkNextTitle")}</p>
+                <ol className="mt-1 list-decimal space-y-1 ps-5 text-sm">
+                  <li>{D("bkNext1")}</li>
+                  <li>{D("bkNext2")}</li>
+                  <li>{D("bkNext3")}</li>
+                </ol>
+                {request.w ? (
+                  <div className="mt-3">
+                    <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold">
+                      <CalendarPlus className="size-4 text-accent" aria-hidden="true" />
+                      {D("bkHold")}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(() => {
+                        const w = request.w;
+                        const hh = String(Math.floor(w.t / 60)).padStart(2, "0");
+                        const mm = String(w.t % 60).padStart(2, "0");
+                        const event = {
+                          title: D("bkHoldTitle", { biz: data.b.n }),
+                          details: message,
+                          date: w.d,
+                          start: `${hh}:${mm}`,
+                          minutes: w.l,
+                          location: [form.address, form.unit].filter((x) => x.trim()).join(", "),
+                        };
+                        return (
+                          <>
+                            <a
+                              href={googleCalendarUrl(event)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex min-h-11 items-center justify-center rounded-lg border border-paper-line bg-paper text-sm font-bold"
+                            >
+                              {D("calGoogle")}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => downloadIcs(event, `dryer-vent-visit-${w.d}.ics`)}
+                              className="flex min-h-11 items-center justify-center rounded-lg border border-paper-line bg-paper text-sm font-bold"
+                            >
+                              {D("calIcs")}
+                            </button>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                ) : null}
+                <p className="mt-3 text-xs text-paper-muted">{D("bkNotSent")} ↑</p>
                 <button
                   type="button"
                   className="mt-2 text-sm font-bold underline"
@@ -667,7 +966,7 @@ export function BookingCard({
 /* ------------------------------------------------------------------ */
 
 const paperControl =
-  "h-12 w-full rounded-lg border border-paper-line bg-paper px-3 text-base text-paper-ink placeholder:text-paper-muted/70 focus:border-[#1B365D] focus:outline-none";
+  "h-12 w-full rounded-lg border border-paper-line bg-paper px-3 text-base text-paper-ink placeholder:text-paper-muted/70 focus:border-navy focus:outline-none";
 
 function BrandHeader({ data, lang, onLang }: { data: BookingPayload; lang: ReportLang; onLang?: (lang: ReportLang) => void }) {
   const phone = data.b.p.replace(/[^\d+]/g, "");
@@ -678,7 +977,7 @@ function BrandHeader({ data, lang, onLang }: { data: BookingPayload; lang: Repor
           <img src={BRAND.logo} alt={data.b.n} className="h-20 w-auto object-contain" />
         </div>
       ) : null}
-      <header className="border-t-4 border-[#C2570B] bg-[#1B365D] px-5 py-5 text-white">
+      <header className="border-t-4 border-[#C2570B] bg-navy px-5 py-5 text-white">
         <div className="flex items-start justify-between gap-3">
           <p className="pt-1 text-xs font-bold tracking-widest text-[#F0A25E] uppercase">{bt(lang, "pageTitle")}</p>
           {onLang ? (
@@ -692,7 +991,7 @@ function BrandHeader({ data, lang, onLang }: { data: BookingPayload; lang: Repor
                   onClick={() => onLang(id)}
                   className={cn(
                     "min-h-9 min-w-10 rounded-md px-2 text-xs font-bold",
-                    lang === id ? "bg-white text-[#1B365D]" : "text-white/80",
+                    lang === id ? "bg-white text-navy" : "text-white/80",
                   )}
                 >
                   {id === "he" ? "עב" : id.toUpperCase()}
@@ -739,23 +1038,77 @@ function ContactButtons({ data, lang }: { data: BookingPayload; lang: ReportLang
   );
 }
 
-function StepBlock({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function StepBlock({
+  title,
+  hint,
+  children,
+  headingRef,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  headingRef?: React.Ref<HTMLHeadingElement>;
+}) {
   return (
     <section>
-      <h2 className="text-lg font-extrabold">{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-lg font-extrabold outline-none">
+        {title}
+      </h2>
       {hint ? <p className="mt-0.5 mb-3 text-sm text-paper-muted">{hint}</p> : <div className="mb-3" />}
       {children}
     </section>
   );
 }
 
-function PaperField({ label, children }: { label: string; children: ReactNode }) {
+function PaperField({
+  label,
+  children,
+  required,
+  hint,
+  hintId,
+}: {
+  label: string;
+  children: ReactNode;
+  /** Word for "required", shown next to the label. */
+  required?: string;
+  hint?: string;
+  hintId?: string;
+}) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-paper-muted">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-paper-muted">
+        {label}
+        {required ? (
+          <span className="ms-1 text-paper-danger-ink" aria-hidden="true" title={required}>
+            *
+          </span>
+        ) : null}
+      </span>
       {children}
+      {hint ? (
+        <span id={hintId} className="mt-1 block text-xs text-paper-muted">
+          {hint}
+        </span>
+      ) : null}
     </label>
   );
+}
+
+/** "8 – 10 AM" instead of "8:00 AM – 10:00 AM", so a window fits on one line of a half-width button. */
+export function compactWindow(start: number, length: number, locale: string) {
+  const at = (minutes: number) => new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
+  const onHour = start % 60 === 0 && (start + length) % 60 === 0;
+  try {
+    const format = new Intl.DateTimeFormat(locale, { hour: "numeric", ...(onHour ? {} : { minute: "2-digit" }) });
+    return format.formatRange(at(start), at(Math.min(24 * 60 - 1, start + length)));
+  } catch {
+    return windowLabel(start, length, locale);
+  }
+}
+
+function DayPartIcon({ start }: { start: number }) {
+  const Icon = start < 12 * 60 ? Sunrise : start < 17 * 60 ? Sun : Moon;
+  return <Icon className="size-3.5" aria-hidden="true" />;
 }
 
 function CheckBox({ on, round }: { on: boolean; round?: boolean }) {
@@ -765,7 +1118,7 @@ function CheckBox({ on, round }: { on: boolean; round?: boolean }) {
       className={cn(
         "grid size-6 shrink-0 place-items-center border-2",
         round ? "rounded-full" : "rounded-md",
-        on ? "border-[#1B365D] bg-[#1B365D] text-white" : "border-paper-line",
+        on ? "border-navy bg-navy text-white" : "border-paper-line",
       )}
     >
       {on ? <Check className="size-4" /> : null}

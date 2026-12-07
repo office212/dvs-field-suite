@@ -1,7 +1,8 @@
 import { Copy, Send, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { cn } from "@/lib/cn";
 import { toast } from "sonner";
-import { ATTRIBUTION_DAYS, attribute, newCampaign, progress, segmentLabel } from "@/lib/dvs/campaigns";
+import { ATTRIBUTION_DAYS, assignVariants, attribute, newCampaign, progress, segmentLabel, variantResults } from "@/lib/dvs/campaigns";
 import { formatISODate, money, totals } from "@/lib/dvs/calc";
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
@@ -39,6 +40,15 @@ function DetailBody({ campaign, onClose }: { campaign: Campaign; onClose: () => 
     return jobs.filter((j) => ids.has(j.id)).sort((a, b) => b.serviceDate.localeCompare(a.serviceDate));
   }, [jobs, result]);
   const rate = p.sent ? Math.round((result.replied / p.sent) * 100) : 0;
+  const variants = useMemo(() => (campaign.messageB?.trim() ? variantResults(campaign, jobs) : []), [campaign, jobs]);
+  const winner =
+    variants.length === 2 && variants[0].booked !== variants[1].booked
+      ? variants[0].rate > variants[1].rate
+        ? "a"
+        : variants[1].rate > variants[0].rate
+          ? "b"
+          : null
+      : null;
 
   const visible = campaign.recipients.filter((r) =>
     filter === "all" ? true : filter === "sent" ? !!r.sentAt : filter === "skipped" ? !r.sentAt && r.skipped : !r.sentAt && !r.skipped,
@@ -58,10 +68,14 @@ function DetailBody({ campaign, onClose }: { campaign: Campaign; onClose: () => 
       segment: campaign.segment,
       channel: campaign.channel,
       message: campaign.message,
+      messageB: campaign.messageB,
       subject: campaign.subject,
       lang: campaign.lang,
       presetId: campaign.presetId,
-      recipients: campaign.recipients.map((r) => ({ ...r, sentAt: null, skipped: false })),
+      recipients: (() => {
+        const reset = campaign.recipients.map((r) => ({ ...r, sentAt: null, skipped: false }));
+        return campaign.messageB?.trim() ? assignVariants(reset) : reset;
+      })(),
     });
     upsert("campaigns", copy);
     openDetail(copy.id);
@@ -151,11 +165,43 @@ function DetailBody({ campaign, onClose }: { campaign: Campaign; onClose: () => 
           )}
         </Section>
 
-        <Section title={L("Message", "הודעה")}>
-          <p className="text-sm leading-relaxed break-words whitespace-pre-wrap" dir={campaign.lang === "he" ? "rtl" : "ltr"}>
-            {campaign.message}
-          </p>
-        </Section>
+        {campaign.messageB?.trim() ? (
+          <Section title={L("A/B test", "בדיקת A/B")}>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {variants.map((v) => {
+                const best = winner === v.variant;
+                return (
+                  <div key={v.variant} className={cn("min-w-0 rounded-xl border p-3", best ? "border-ok bg-ok-soft" : "border-line bg-surface-2")}>
+                    <p className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold">{L("Version {v}", "גרסה {v}", { v: v.variant.toUpperCase() })}</span>
+                      {best ? <Badge tone="ok">{L("Winning", "מובילה")}</Badge> : null}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">
+                      {L("{s} sent · {b} booked", "{s} נשלחו · {b} הזמינו", { s: v.sent, b: v.booked })} · <span dir="ltr">{money(v.revenue)}</span>
+                    </p>
+                    <p className="tabular mt-1 font-mono text-xl font-bold" dir="ltr">
+                      {v.rate}%
+                    </p>
+                    <p className="mt-2 line-clamp-4 text-xs leading-relaxed whitespace-pre-wrap text-muted" dir={campaign.lang === "he" ? "rtl" : "ltr"}>
+                      {v.variant === "a" ? campaign.message : campaign.messageB}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-faint">
+              {winner
+                ? L("Use the winning version as the starting text next time.", "בפעם הבאה כדאי להתחיל מהגרסה המובילה.")
+                : L("No clear winner yet. Give it a few weeks of bookings.", "עדיין אין מנצחת ברורה. כדאי לחכות כמה שבועות של הזמנות.")}
+            </p>
+          </Section>
+        ) : (
+          <Section title={L("Message", "הודעה")}>
+            <p className="text-sm leading-relaxed break-words whitespace-pre-wrap" dir={campaign.lang === "he" ? "rtl" : "ltr"}>
+              {campaign.message}
+            </p>
+          </Section>
+        )}
 
         <Section title={L("Recipients", "נמענים")}>
           <div className="mb-3">
@@ -165,7 +211,10 @@ function DetailBody({ campaign, onClose }: { campaign: Campaign; onClose: () => 
             {visible.map((r) => (
               <li key={r.key} className="flex items-center justify-between gap-2 py-2 text-sm">
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{r.name || L("No name", "ללא שם")}</span>
+                  <span className="block truncate font-semibold">
+                    {r.name || L("No name", "ללא שם")}
+                    {campaign.messageB?.trim() ? <span className="ms-1.5 rounded bg-surface-3 px-1 font-mono text-[10px] text-muted">{(r.variant ?? "a").toUpperCase()}</span> : null}
+                  </span>
                   <span className="block truncate text-xs text-muted" dir="ltr">
                     {campaign.channel === "email" ? r.email : r.phone}
                   </span>

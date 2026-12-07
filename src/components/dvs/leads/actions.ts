@@ -1,9 +1,10 @@
 import { toast } from "sonner";
-import { formatISODate } from "@/lib/dvs/calc";
-import { bookingFromLead, isOpenLead, moveLead } from "@/lib/dvs/leads";
+import { todayISO } from "@/lib/dvs/calc";
+import { addDays, moveLead } from "@/lib/dvs/leads";
 import { useDvs } from "@/lib/dvs/store";
-import { localeOf, tx } from "@/lib/dvs/tx";
+import { tx } from "@/lib/dvs/tx";
 import type { Lead, Settings } from "@/lib/dvs/types";
+import { draftOn } from "../schedule/common";
 import { useScheduleUi } from "../schedule/state";
 import { useLeadsUi } from "./state";
 
@@ -20,22 +21,32 @@ export function useLeadActions() {
   const lang = useDvs((s) => s.settings.uiLang);
   const L = (en: string, he: string, vars?: Record<string, string | number>) => tx(lang, en, he, vars);
 
-  /** Book the lead into the first open slot and go to the schedule. */
+  /**
+   * Open the appointment editor prefilled from the lead (name, phone, address,
+   * need, a dryer-type guess) on its follow-up day or tomorrow, first free slot.
+   * Saving the booking marks the lead won.
+   */
   const book = (lead: Lead) => {
     const state = useDvs.getState();
-    const appt = bookingFromLead(lead, state.appointments, state.settings);
-    state.upsert("appointments", appt);
-    // Booking is a yes from the client, so the lead counts as won.
-    if (isOpenLead(lead)) state.upsert("leads", moveLead(lead, "won"));
+    const today = todayISO();
+    const date = lead.followUpOn && lead.followUpOn > today ? lead.followUpOn : addDays(today, 1);
+    const roof = /roof/i.test(lead.need) ? "roof" : "";
     useLeadsUi.getState().close();
-    useScheduleUi.getState().showDay(appt.date);
-    toast.success(
-      L("Booked {date} at {time} — adjust it in Schedule", "נקבע ל-{date} בשעה {time} — אפשר לשנות ביומן", {
-        date: formatISODate(appt.date, localeOf(lang)),
-        time: appt.time,
-      }),
-    );
     state.setScreen("schedule");
+    useScheduleUi.getState().showDay(date);
+    useScheduleUi.getState().edit(
+      draftOn(date, {
+        clientName: lead.name,
+        clientPhone: lead.phone,
+        clientAddress: lead.address,
+        note: [lead.need, lead.sourceDetail ? `(${lead.sourceDetail})` : ""].filter(Boolean).join(" "),
+        durationMin: /building|units|several|בניין/i.test(lead.need) ? 120 : 60,
+        leadId: lead.id,
+        ...(roof ? { termination: roof } : {}),
+      }),
+      true,
+    );
+    toast(L("Check the time and tap Book it", "בדוק את השעה ולחץ קבע תור"));
   };
 
   /** Starting a visit replaces the job on screen, so it asks first. */

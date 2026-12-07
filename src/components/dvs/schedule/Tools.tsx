@@ -1,9 +1,9 @@
-import { Check, ClipboardCopy, MapPinned, Send, Share2, SkipForward } from "lucide-react";
+import { Check, CheckCheck, ChevronLeft, ClipboardCopy, MapPinned, Printer, Send, Share2, SkipForward } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { comingDue } from "@/lib/dvs/book";
-import { todayISO } from "@/lib/dvs/calc";
+import { clientKey, todayISO } from "@/lib/dvs/calc";
 import {
   apptsOn,
   daySheetText,
@@ -32,6 +32,24 @@ export function buildDaySheet(lang: UiLang, date: string, appts: Appointment[], 
     phone: L("Phone", "טלפון"),
     note: L("Note", "הערה"),
   });
+}
+
+/** Print plain text in a clean window (falls back to a toast if pop-ups are blocked). */
+function printText(text: string, title: string, lang: UiLang) {
+  const win = window.open("", "_blank", "noopener=no,width=720,height=900");
+  if (!win) {
+    toast.error(lang === "he" ? "הדפדפן חסם את החלון" : "The browser blocked the print window");
+    return;
+  }
+  const doc = win.document;
+  doc.title = title;
+  doc.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+  const pre = doc.createElement("pre");
+  pre.textContent = text;
+  pre.style.cssText = "font: 14px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; margin: 24px;";
+  doc.body.appendChild(pre);
+  win.focus();
+  win.print();
 }
 
 /* ------------------------------------------------------------------ */
@@ -133,6 +151,10 @@ export function RouteSheet({ date }: { date: string }) {
             {L("Share", "שתף")}
           </Btn>
         </div>
+        <Btn tone="ghost" className="w-full" onClick={() => printText(sheet, L("Day sheet", "דף יום"), lang)}>
+          <Printer className="size-4" />
+          {L("Print day sheet", "הדפס דף יום")}
+        </Btn>
 
         <pre className="max-h-56 overflow-auto rounded-lg bg-surface-2 p-3 text-xs whitespace-pre-wrap">{sheet}</pre>
       </div>
@@ -144,9 +166,15 @@ export function RouteSheet({ date }: { date: string }) {
 /* Tomorrow's reminders, one client at a time                          */
 /* ------------------------------------------------------------------ */
 
+/** Tomorrow's live visits with a phone, minus anyone already reminded or marked do-not-contact. */
 export function remindersQueue(appointments: Appointment[]) {
+  const dnc = new Set(useDvs.getState().clientNotes.filter((n) => n.doNotContact).map((n) => n.key));
   return apptsOn(appointments, tomorrowISO()).filter(
-    (appt) => (appt.status === "booked" || appt.status === "confirmed") && appt.clientPhone.replace(/\D/g, "").length >= 7,
+    (appt) =>
+      (appt.status === "booked" || appt.status === "confirmed") &&
+      appt.clientPhone.replace(/\D/g, "").length >= 7 &&
+      !appt.remindedAt &&
+      !dnc.has(clientKey(appt)),
   );
 }
 
@@ -172,11 +200,24 @@ function RemindersWalk() {
   const current = queue[index];
   const message = current ? apptMessage(current, "tpl-remind", settings, templates) : "";
 
+  const upsert = useDvs((s) => s.upsert);
+  const live = useDvs((s) => s.appointments.find((a) => a.id === current?.id));
+
   function send(channel: "whatsapp" | "sms") {
     if (!current) return;
     openMessage(channel, current.clientPhone, message);
+    const fresh = useDvs.getState().appointments.find((a) => a.id === current.id) ?? current;
+    upsert("appointments", { ...fresh, remindedAt: new Date().toISOString() });
     setSent((list) => [...list, current.id]);
     setIndex((n) => n + 1);
+  }
+
+  async function copyAll() {
+    const text = queue
+      .map((appt) => `${appt.clientName || appt.clientPhone} · ${appt.clientPhone}\n${apptMessage(appt, "tpl-remind", settings, templates)}`)
+      .join("\n\n");
+    const ok = await copyText(text);
+    toast[ok ? "success" : "error"](ok ? L("All {n} reminders copied", "כל {n} התזכורות הועתקו", { n: queue.length }) : L("Couldn't copy", "ההעתקה נכשלה"));
   }
 
   return (
@@ -187,9 +228,15 @@ function RemindersWalk() {
         </p>
       ) : current ? (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <Badge tone="accent">{L("{i} of {n}", "{i} מתוך {n}", { i: index + 1, n: queue.length })}</Badge>
-            <span className="text-xs text-muted">{dayLabel(lang, tomorrowISO(), "short")}</span>
+            <span className="flex items-center gap-1">
+              <Btn size="sm" tone="ghost" className="h-9" onClick={() => void copyAll()}>
+                <ClipboardCopy className="size-4" />
+                {L("Copy all", "העתק הכל")}
+              </Btn>
+              <span className="text-xs text-muted">{dayLabel(lang, tomorrowISO(), "short")}</span>
+            </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-3">
             <div className="h-full bg-accent transition-all" style={{ width: `${(index / queue.length) * 100}%` }} />
@@ -218,6 +265,20 @@ function RemindersWalk() {
             <Btn size="lg" onClick={() => setIndex((n) => n + 1)}>
               <SkipForward className="size-4" />
               {L("Skip", "דלג")}
+            </Btn>
+            <Btn size="sm" tone="ghost" className="h-11" disabled={index === 0} onClick={() => setIndex((n) => Math.max(0, n - 1))}>
+              <ChevronLeft className="size-4 rtl:rotate-180" />
+              {L("Back", "חזרה")}
+            </Btn>
+            <Btn
+              size="sm"
+              tone="ghost"
+              className="h-11"
+              disabled={!live || live.status === "confirmed"}
+              onClick={() => live && upsert("appointments", { ...live, status: "confirmed" })}
+            >
+              <CheckCheck className="size-4" />
+              {live?.status === "confirmed" ? L("Confirmed", "אושר") : L("They confirmed", "הם אישרו")}
             </Btn>
           </div>
         </div>

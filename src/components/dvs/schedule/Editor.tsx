@@ -1,26 +1,37 @@
-import { AlertTriangle, CalendarClock, Copy, Repeat, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, CalendarClock, CalendarOff, Car, Copy, History, Minus, Plus, Repeat, Trash2, UserX } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { latestJobs } from "@/lib/dvs/book";
 import { tagAddress, todayISO } from "@/lib/dvs/calc";
 import { AREAS, TERMINATIONS } from "@/lib/dvs/content";
 import {
+  addDaysISO,
   APPT_STATUSES,
+  attendanceFor,
   DURATION_PRESETS,
   endTime,
   findConflicts,
   matchClients,
   newAppointment,
   nextFreeSlot,
+  prettyPhone,
   rebookDraft,
+  seriesDates,
+  slotOptions,
+  tightNeighbours,
+  timeOffConflicts,
   type ClientMatch,
+  type RepeatUnit,
 } from "@/lib/dvs/scheduling";
+import { moveLead } from "@/lib/dvs/leads";
+import { uid } from "@/lib/dvs/calc";
 import { buzz, useDvs } from "@/lib/dvs/store";
 import { useTx } from "@/lib/dvs/tx";
 import type { Appointment } from "@/lib/dvs/types";
-import { Btn, Field, SelectField, Sheet, controlClass } from "../ui";
+import { Badge, Btn, Field, SelectField, Sheet, controlClass } from "../ui";
 import { apptMessage, dayLabel, openMessage, statusLabel, timeLabel } from "./common";
+import { offLabel } from "./Planner";
 import { useScheduleUi } from "./state";
 
 export function ApptEditor() {
@@ -46,6 +57,9 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
   const [draft, setDraft] = useState<Appointment>(initial);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [repeat, setRepeat] = useState<{ every: number; unit: RepeatUnit } | null>(null);
+  const [repeatCount, setRepeatCount] = useState(4);
   const set = (partial: Partial<Appointment>) => setDraft((current) => ({ ...current, ...partial }));
 
   const jobs = useMemo(() => latestJobs(archive), [archive]);
@@ -56,9 +70,41 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
   );
 
   const conflicts = findConflicts(appointments, draft);
-  const slotOpts = { dayStart: settings.dayStart, slotMinutes: settings.slotMinutes, ignoreId: draft.id };
-  const freeSlot = nextFreeSlot(appointments, draft.date, draft.durationMin, slotOpts);
+  const freeSlot = nextFreeSlot(appointments, draft.date, draft.durationMin, slotOptions(settings, draft.date, draft.id));
   const isPast = draft.date < todayISO();
+  const offHits = timeOffConflicts(settings.timeOff, draft);
+  const buffer = settings.travelBufferMin ?? 0;
+  const tight = conflicts.length ? [] : tightNeighbours(appointments, draft, buffer);
+  const attendance = useMemo(() => attendanceFor(appointments.filter((a) => a.id !== draft.id), draft), [appointments, draft]);
+  const history = useMemo(() => {
+    if (!draft.clientPhone.trim() && !draft.clientAddress.trim()) return null;
+    const all = matchClients(jobs, draft.clientPhone.replace(/\D/g, "").length >= 7 ? draft.clientPhone : draft.clientName, 1);
+    const hit = all[0];
+    if (!hit) return null;
+    const visits = jobs.filter((job) => job.clientPhone.replace(/\D/g, "").slice(-10) === hit.phone.replace(/\D/g, "").slice(-10) && hit.phone).length;
+    return { lastDate: hit.lastDate, visits };
+  }, [jobs, draft.clientPhone, draft.clientName, draft.clientAddress]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const today = todayISO();
+  const dateChips = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => addDaysISO(today, n));
+  const series = repeat && isNew ? seriesDates(draft.date, repeat.every, repeat.unit, repeatCount) : [];
+
+  function tryClose() {
+    if (dirty && (draft.clientName.trim() || draft.clientPhone.trim() || !isNew)) setConfirmDiscard(true);
+    else close();
+  }
+
+  // Ctrl/Cmd + Enter books from anywhere in the form.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        document.getElementById("appt-save")?.click();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function pick(match: ClientMatch) {
     set({
@@ -80,7 +126,18 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
       return;
     }
     const saved = { ...draft, clientName: draft.clientName.trim(), clientPhone: draft.clientPhone.trim(), clientAddress: draft.clientAddress.trim() };
-    upsert("appointments", saved);
+    if (series.length > 1) {
+      const seriesId = uid("sr");
+      saved.seriesId = seriesId;
+      upsert("appointments", saved);
+      for (const date of series.slice(1)) upsert("appointments", { ...saved, id: uid("ap"), date, seriesId, status: "booked", jobId: null, createdAt: new Date().toISOString() });
+      toast.success(L("{n} visits booked in the series", "{n} ביקורים נקבעו בסדרה", { n: series.length }));
+    } else upsert("appointments", saved);
+    // Booking a lead is a yes from the client.
+    if (isNew && saved.leadId) {
+      const lead = useDvs.getState().leads.find((item) => item.id === saved.leadId);
+      if (lead && lead.status !== "won") upsert("leads", moveLead(lead, "won"));
+    }
     buzz();
     close();
     showDay(saved.date);
@@ -99,10 +156,7 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
 
   function duplicate() {
     // The copy lands in the first free slot that day (the original still holds its own).
-    const slot = nextFreeSlot(appointments, draft.date, draft.durationMin, {
-      dayStart: settings.dayStart,
-      slotMinutes: settings.slotMinutes,
-    });
+    const slot = nextFreeSlot(appointments, draft.date, draft.durationMin, slotOptions(settings, draft.date));
     edit(
       newAppointment({
         date: draft.date,
@@ -130,7 +184,17 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
 
   const title = isNew ? L("New appointment", "תור חדש") : L("Edit appointment", "עריכת תור");
 
-  const footer = confirmDelete ? (
+  const footer = confirmDiscard ? (
+    <div className="pb-3">
+      <p className="mb-2 text-sm font-semibold">{L("Discard your changes?", "לבטל את השינויים?")}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn onClick={() => setConfirmDiscard(false)}>{L("Keep editing", "המשך לערוך")}</Btn>
+        <Btn tone="danger" onClick={close}>
+          {L("Discard", "בטל שינויים")}
+        </Btn>
+      </div>
+    </div>
+  ) : confirmDelete ? (
     <div className="pb-3">
       <p className="mb-2 text-sm font-semibold">{L("Delete this appointment for good?", "למחוק את התור לגמרי?")}</p>
       <div className="grid grid-cols-2 gap-2">
@@ -143,8 +207,9 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
     </div>
   ) : (
     <div className="flex flex-wrap gap-2 pb-3">
-      <Btn tone="accent" size="lg" className="min-w-32 flex-1" onClick={save}>
-        {isNew ? L("Book it", "קבע תור") : L("Save", "שמור")}
+      <Btn tone="accent" size="lg" className="min-w-32 flex-1" onClick={save} title="Ctrl+Enter">
+        <span id="appt-save" className="contents" />
+        {isNew ? (series.length > 1 ? L("Book {n} visits", "קבע {n} ביקורים", { n: series.length }) : L("Book it", "קבע תור")) : L("Save", "שמור")}
       </Btn>
       {!isNew && (
         <>
@@ -165,7 +230,7 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
   );
 
   return (
-    <Sheet open onClose={close} title={title} footer={footer} wide>
+    <Sheet open onClose={tryClose} title={title} footer={footer} wide>
       <div className="space-y-4">
         {/* Client, with suggestions from past jobs */}
         <div className="relative">
@@ -213,7 +278,10 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
               className={controlClass}
               value={draft.clientPhone}
               onFocus={() => setSuggestOpen(true)}
-              onBlur={() => setSuggestOpen(false)}
+              onBlur={() => {
+                setSuggestOpen(false);
+                set({ clientPhone: prettyPhone(draft.clientPhone) });
+              }}
               onChange={(event) => {
                 set({ clientPhone: event.target.value });
                 setSuggestOpen(true);
@@ -228,6 +296,24 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
             ))}
           </SelectField>
         </div>
+
+        {history || attendance.noShows || attendance.cancels ? (
+          <div className="-mt-1 flex flex-wrap gap-1.5">
+            {history ? (
+              <Badge tone="navy">
+                <History className="size-3" />
+                {L("{n} past visits · last {d}", "{n} ביקורים · אחרון {d}", { n: history.visits, d: dayLabel(lang, history.lastDate, "short") })}
+              </Badge>
+            ) : null}
+            {attendance.noShows ? (
+              <Badge tone="danger">
+                <UserX className="size-3" />
+                {L("{n} no-shows", "{n} לא הגיעו", { n: attendance.noShows })}
+              </Badge>
+            ) : null}
+            {attendance.cancels ? <Badge tone="warn">{L("{n} cancellations", "{n} ביטולים", { n: attendance.cancels })}</Badge> : null}
+          </div>
+        ) : null}
 
         <div>
           <Field label={L("Address", "כתובת")}>
@@ -269,6 +355,23 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
           </Field>
         </div>
 
+        <div className="scroll-x -mt-2 flex gap-1.5">
+          {dateChips.map((day, i) => (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={draft.date === day}
+              onClick={() => set({ date: day })}
+              className={cn(
+                "min-h-11 shrink-0 rounded-lg border px-3 text-xs font-semibold",
+                draft.date === day ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface-2 text-muted",
+              )}
+            >
+              {i === 0 ? L("Today", "היום") : i === 1 ? L("Tomorrow", "מחר") : dayLabel(lang, day, "short")}
+            </button>
+          ))}
+        </div>
+
         <div>
           <span className="mb-1.5 block text-sm font-medium text-muted">
             {L("Length", "משך")} · <span dir="ltr">{timeLabel(lang, draft.time)} – {timeLabel(lang, endTime(draft))}</span>
@@ -289,7 +392,50 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
               </button>
             ))}
           </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <button
+              type="button"
+              aria-label={L("15 minutes shorter", "קצר ב־15 דק׳")}
+              disabled={draft.durationMin <= 15}
+              onClick={() => set({ durationMin: Math.max(15, draft.durationMin - 15) })}
+              className="grid size-11 place-items-center rounded-lg border border-line bg-surface-2 disabled:opacity-40"
+            >
+              <Minus className="size-4" />
+            </button>
+            <span dir="ltr" className="min-w-16 text-center font-mono text-sm font-bold">
+              {Math.floor(draft.durationMin / 60)}:{String(draft.durationMin % 60).padStart(2, "0")}
+            </span>
+            <button
+              type="button"
+              aria-label={L("15 minutes longer", "ארוך ב־15 דק׳")}
+              disabled={draft.durationMin >= 600}
+              onClick={() => set({ durationMin: Math.min(600, draft.durationMin + 15) })}
+              className="grid size-11 place-items-center rounded-lg border border-line bg-surface-2 disabled:opacity-40"
+            >
+              <Plus className="size-4" />
+            </button>
+            {!(DURATION_PRESETS as readonly number[]).includes(draft.durationMin) ? <Badge tone="accent">{L("custom", "מותאם")}</Badge> : null}
+          </div>
         </div>
+
+        {offHits.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-lg border border-warn bg-warn-soft p-3 text-sm text-warn">
+            <CalendarOff className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <span className="font-bold">{L("This is in your time off", "זה בזמן החופש שלך")}: </span>
+              {offHits.map((b) => offLabel(lang, b)).join(", ")}
+            </span>
+          </div>
+        ) : null}
+        {tight.length > 0 ? (
+          <div className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 p-3 text-sm text-muted">
+            <Car className="mt-0.5 size-4 shrink-0 text-warn" />
+            <span>
+              {L("Less than {n} min to drive to or from", "פחות מ־{n} דק׳ נסיעה אל או מ־", { n: buffer })}{" "}
+              <span className="font-semibold text-fg">{tight.map((t) => t.clientName || timeLabel(lang, t.time)).join(", ")}</span>
+            </span>
+          </div>
+        ) : null}
 
         {/* Conflicts and the next free slot */}
         {conflicts.length > 0 ? (
@@ -336,6 +482,67 @@ function EditorForm({ initial, isNew }: { initial: Appointment; isNew: boolean }
             )}
           </div>
         )}
+
+        {isNew ? (
+          <div>
+            <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-muted">
+              <Repeat className="size-4" />
+              {L("Repeat", "חזרה")}
+            </span>
+            <div className="scroll-x flex gap-1.5">
+              {(
+                [
+                  [null, L("Once", "פעם אחת")],
+                  [{ every: 2, unit: "week" }, L("Every 2 weeks", "כל שבועיים")],
+                  [{ every: 1, unit: "month" }, L("Monthly", "חודשי")],
+                  [{ every: 3, unit: "month" }, L("Every 3 months", "כל 3 חודשים")],
+                  [{ every: 6, unit: "month" }, L("Every 6 months", "כל חצי שנה")],
+                  [{ every: 12, unit: "month" }, L("Yearly", "שנתי")],
+                ] as [{ every: number; unit: RepeatUnit } | null, string][]
+              ).map(([opt, label]) => {
+                const on = JSON.stringify(opt) === JSON.stringify(repeat);
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setRepeat(opt)}
+                    className={cn(
+                      "min-h-11 shrink-0 rounded-lg border px-3 text-xs font-semibold",
+                      on ? "border-accent bg-accent text-ink" : "border-line bg-surface-2 text-muted",
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            {repeat ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted">{L("Visits in total", "סך ביקורים")}</span>
+                <div dir="ltr" className="flex gap-1">
+                  {[2, 3, 4, 6, 8, 12].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={repeatCount === n}
+                      onClick={() => setRepeatCount(n)}
+                      className={cn(
+                        "grid size-10 place-items-center rounded-lg border font-mono text-sm font-semibold",
+                        repeatCount === n ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface-2 text-muted",
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                <span className="w-full text-xs text-faint">
+                  {L("Last visit {d}", "ביקור אחרון {d}", { d: dayLabel(lang, series[series.length - 1] ?? draft.date, "short") })}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <Field label={L("Note", "הערה")}>
           <textarea

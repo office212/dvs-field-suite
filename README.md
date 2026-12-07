@@ -159,6 +159,17 @@ post.
   optimizer that respects confirmed times, and *Log miles* into expenses.
 - **Your season.** A recap story for the month, the quarter or all time, with share cards.
 
+### And 553 smaller things in 7.1
+
+The kind of detail you only notice when it's missing. A few from each corner:
+
+- **On the visit:** *Explain the price* turns the quote into plain sentences the customer can read; a pre-send checklist jumps you to whatever is missing; parts used come off the van's stock as you add them; each hazard asks for its photo and captions it; the meter tells you when a reading looks wrong; static pressure, exhaust temperature and the lint trap go on the report; *Same as last time* for returning clients; gate codes and pets that never reach the customer's paper.
+- **Schedule and clients:** drag an appointment to move it or stretch it; repeating visits; days off and travel padding that the booking link respects too; a waitlist that fills a cancelled slot; a client timeline with every visit, payment and message; vCard/CSV import, duplicate merge, several addresses per landlord; a lead score with hot/warm/cold and snooze.
+- **Money:** part payments and refunds; reminders that escalate Friendly → Firm → Final; a P&L by month; a QuickBooks-ready CSV; the quarterly estimated tax with IRS dates; recurring expenses; stock par levels, a walk-the-van count and a shopping list; plan MRR and churn; badges with tiers.
+- **What the customer sees:** pay straight from the certificate link; a star rating that sends happy clients to Google and unhappy ones to you; *Add my next cleaning to my calendar*; estimate approval by WhatsApp; OVERDUE stamps, a warranty card, a thank-you card, receipts in three languages; proposals signed on your phone; a message library in English, Spanish and Hebrew.
+- **Today and growth:** arrange or hide every card on *Today*; *Who to call today*; an end-of-day summary you send to yourself; the weather with a roof-and-ladder warning; a daily goal and streak; A/B tests for campaigns; referral codes; printable flyers, door hangers and "we're on your street" cards with your booking QR; new calculators and an IRC M1502 cheat sheet.
+- **Everywhere:** colours that pass WCAG AA; a calculator and `@client` / `#job` search in ⌘K; focus that stays inside sheets; Settings search; high contrast, bold text and reduced motion; a photo cleanup tool; a 5-step tour; an offline pill; share a `.dvspack` straight into the app.
+
 ## Everything it does
 
 <details open>

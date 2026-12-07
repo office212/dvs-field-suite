@@ -627,7 +627,7 @@ export function messageFor(campaign: Campaign, recipient: CampaignRecipient, set
   const lang = campaign.lang ?? "en";
   const live = personVars({ name: recipient.name, lastVisit: "" }, settings, lang);
   const vars = { ...live, ...stripBlank(recipient.vars ?? {}) };
-  return fillMessage(campaign.message, vars);
+  return fillMessage(bodyFor(campaign, recipient), vars);
 }
 
 function stripBlank(vars: Record<string, string>) {
@@ -815,4 +815,315 @@ export function demoCampaigns(archive: SavedJob[], settings: Settings, today = t
   const rest = clients.filter((c) => !older.includes(c)).slice(0, 10);
   const review = make("demo-camp-review", "review", "noreview", rest.length ? rest : older.slice(0, 6), 12, false);
   return [fall, review];
+}
+
+/* ------------------------------------------------------------------ */
+/* A/B variants                                                        */
+/* ------------------------------------------------------------------ */
+
+/** The message body a recipient gets: variant B when the campaign has one and they drew it. */
+export function bodyFor(campaign: Pick<Campaign, "message" | "messageB">, recipient: Pick<CampaignRecipient, "variant">) {
+  return recipient.variant === "b" && campaign.messageB?.trim() ? campaign.messageB : campaign.message;
+}
+
+/** Split recipients A, B, A, B... so both halves get the same mix of people. */
+export function assignVariants(recipients: CampaignRecipient[]): CampaignRecipient[] {
+  return recipients.map((r, i) => ({ ...r, variant: i % 2 === 0 ? "a" : "b" }));
+}
+
+export type VariantResult = { variant: "a" | "b"; sent: number; booked: number; revenue: number; rate: number };
+
+/** Bookings per variant, using the same attribution as the whole campaign. */
+export function variantResults(campaign: Campaign, jobs: Job[]): VariantResult[] {
+  return (["a", "b"] as const).map((variant) => {
+    const part: Campaign = { ...campaign, recipients: campaign.recipients.filter((r) => (r.variant ?? "a") === variant) };
+    const result = attribute(part, jobs);
+    const sent = part.recipients.filter((r) => r.sentAt).length;
+    return { variant, sent, booked: result.jobIds.length, revenue: result.revenue, rate: sent ? Math.round((result.jobIds.length / sent) * 1000) / 10 : 0 };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Campaign results table                                              */
+/* ------------------------------------------------------------------ */
+
+export type CampaignRow = {
+  id: string;
+  name: string;
+  sent: number;
+  booked: number;
+  revenue: number;
+  /** Booked out of sent, percent with one decimal. */
+  rate: number;
+  /** Revenue per message sent. */
+  perMessage: number;
+};
+
+export function campaignTable(campaigns: Campaign[], jobs: Job[]): CampaignRow[] {
+  return campaigns
+    .map((c) => {
+      const sent = c.recipients.filter((r) => r.sentAt).length;
+      const result = attribute(c, jobs);
+      return {
+        id: c.id,
+        name: c.name,
+        sent,
+        booked: result.jobIds.length,
+        revenue: result.revenue,
+        rate: sent ? Math.round((result.jobIds.length / sent) * 1000) / 10 : 0,
+        perMessage: sent ? Math.round((result.revenue / sent) * 100) / 100 : 0,
+      };
+    })
+    .filter((row) => row.sent > 0)
+    .sort((a, b) => b.revenue - a.revenue || b.rate - a.rate);
+}
+
+/* ------------------------------------------------------------------ */
+/* Seasonal calendar                                                   */
+/* ------------------------------------------------------------------ */
+
+export type SeasonIdea = { month: number; en: string; he: string; den: string; dhe: string; segment: SegmentId; preset: PresetId };
+
+/** What to send each month of the year, for a NY / NJ dryer vent business. */
+export const SEASON_CALENDAR: SeasonIdea[] = [
+  { month: 1, en: "New-year landlord check", he: "בדיקת שנה חדשה לבעלי נכסים", den: "Buildings run dryers hardest in winter.", dhe: "בניינים מפעילים מייבשים הכי הרבה בחורף.", segment: "landlord", preset: "upsell" },
+  { month: 2, en: "Winter lint fire warning", he: "אזהרת שריפת מוך בחורף", den: "Peak dryer-fire months. Remind overdue clients.", dhe: "חודשי שיא לשריפות מייבש. תזכורת למאחרים.", segment: "due", preset: "fall" },
+  { month: 3, en: "Spring cleaning", he: "ניקיון אביב", den: "People are already cleaning the house.", dhe: "אנשים כבר מנקים את הבית.", segment: "due", preset: "spring" },
+  { month: 4, en: "Bird nest season", he: "עונת קיני ציפורים", den: "Birds build in open vent caps in April and May.", dhe: "ציפורים בונות בפתחי יציאה באפריל-מאי.", segment: "restricted", preset: "spring" },
+  { month: 5, en: "Win back lapsed clients", he: "החזרת לקוחות רדומים", den: "Quiet month: fill it with old clients.", dhe: "חודש שקט: למלא בלקוחות ותיקים.", segment: "lapsed", preset: "winback" },
+  { month: 6, en: "Review drive", he: "מבצע ביקורות", den: "Collect reviews before the busy fall.", dhe: "לאסוף ביקורות לפני הסתיו העמוס.", segment: "noreview", preset: "review" },
+  { month: 7, en: "Maintenance plan offer", he: "הצעת תוכנית תחזוקה", den: "Sell next year's visits while it's slow.", dhe: "למכור את ביקורי השנה הבאה כשרגוע.", segment: "noplan", preset: "upsell" },
+  { month: 8, en: "Referral push", he: "דחיפת המלצות", den: "Ask plan members to send a neighbor.", dhe: "לבקש ממנויים להפנות שכן.", segment: "plan", preset: "referral" },
+  { month: 9, en: "Fire Prevention Month prep", he: "הכנה לחודש מניעת שריפות", den: "Heating season starts. Book the fall rush early.", dhe: "עונת החימום מתחילה. לשריין את עומס הסתיו מוקדם.", segment: "due", preset: "fall" },
+  { month: 10, en: "Fire Prevention Month", he: "חודש מניעת שריפות", den: "October is national Fire Prevention Month.", dhe: "אוקטובר הוא חודש מניעת השריפות הלאומי.", segment: "everyone", preset: "fall" },
+  { month: 11, en: "Before the holidays", he: "לפני החגים", den: "Guests, laundry, towels: get vents clear now.", dhe: "אורחים, כביסה ומגבות: לנקות עכשיו.", segment: "due", preset: "fall" },
+  { month: 12, en: "Cold leads, last call", he: "לידים קרים, הזדמנות אחרונה", den: "Close out the year with leads that never booked.", dhe: "לסגור את השנה עם לידים שלא הזמינו.", segment: "coldleads", preset: "coldlead" },
+];
+
+/* ------------------------------------------------------------------ */
+/* Referral program                                                    */
+/* ------------------------------------------------------------------ */
+
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+/** "SARAH-4K2": first name plus three unambiguous characters, unique in `taken`. */
+export function makeReferralCode(name: string, taken: string[], random = Math.random) {
+  const base =
+    firstName(name)
+      .normalize("NFD")
+      .replace(/[^A-Za-z]/g, "")
+      .toUpperCase()
+      .slice(0, 8) || "DVS";
+  const used = new Set(taken.map((c) => c.toUpperCase()));
+  for (let attempt = 0; attempt < 50; attempt++) {
+    let tail = "";
+    for (let i = 0; i < 3; i++) tail += CODE_CHARS[Math.floor(random() * CODE_CHARS.length)];
+    const code = `${base}-${tail}`;
+    if (!used.has(code)) return code;
+  }
+  return `${base}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+}
+
+/** Jobs and leads whose notes mention the code: the clients this referrer sent. */
+export function referralRedemptions(code: string, jobs: Job[], leads: Lead[]) {
+  const needle = code.trim().toUpperCase();
+  if (!needle) return { jobs: [] as Job[], leads: [] as Lead[] };
+  const hit = (text: string) => text.toUpperCase().includes(needle);
+  return {
+    jobs: jobs.filter((j) => j.payStatus !== "estimate" && hit(`${j.notes} ${j.tags.join(" ")}`)),
+    leads: leads.filter((l) => hit(`${l.note} ${l.need}`)),
+  };
+}
+
+/** The message a client forwards to friends, with their code. */
+export function referralShareText(settings: Settings, lang: ReportLang, code: string, offer: string) {
+  const biz = settings.businessName || "Dryer Vent Services";
+  const link = settings.bookingUrl?.trim() || settings.site.trim();
+  const phone = settings.phone.trim();
+  const t: Record<ReportLang, string[]> = {
+    en: [
+      `I had my dryer vent cleaned by ${biz} and they did a great job.`,
+      offer ? `Use my code ${code} for ${offer} on your first cleaning.` : `Mention my code ${code} when you book.`,
+      phone ? `Call or text ${phone}` : "",
+      link,
+    ],
+    es: [
+      `${biz} limpió el ducto de mi secadora y quedaron excelentes.`,
+      offer ? `Use mi código ${code} para ${offer} en su primera limpieza.` : `Mencione mi código ${code} al reservar.`,
+      phone ? `Llame o escriba al ${phone}` : "",
+      link,
+    ],
+    he: [
+      `ניקיתי את צינור המייבש עם ${biz} והם עשו עבודה מצוינת.`,
+      offer ? `השתמשו בקוד שלי ${code} וקבלו ${offer} בניקוי הראשון.` : `ציינו את הקוד שלי ${code} כשאתם מזמינים.`,
+      phone ? `טלפון / הודעה: ${phone}` : "",
+      link,
+    ],
+  };
+  return t[lang].filter(Boolean).join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/* Review requests                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Paid / closed jobs, newest first, with whether a review was asked for. */
+export function reviewCandidates(jobs: Job[], today = todayISO(), withinDays = 120) {
+  return jobs
+    .filter((j) => j.payStatus !== "estimate" && j.clientPhone.trim() && daysBetweenISO(j.serviceDate, today) <= withinDays && daysBetweenISO(j.serviceDate, today) >= 0)
+    .sort((a, b) => b.serviceDate.localeCompare(a.serviceDate));
+}
+
+export function reviewStats(jobs: Job[], today = todayISO(), withinDays = 120) {
+  const list = reviewCandidates(jobs, today, withinDays);
+  const asked = list.filter((j) => j.reviewAskedAt).length;
+  return { total: list.length, asked, waiting: list.length - asked, rate: list.length ? Math.round((asked / list.length) * 100) : 0 };
+}
+
+export function reviewAskText(job: Job, settings: Settings, lang: ReportLang) {
+  const preset = presetById("review")!;
+  const vars = personVars({ name: job.clientName, lastVisit: job.serviceDate }, settings, lang);
+  return fillMessage(preset.body[lang], vars);
+}
+
+/* ------------------------------------------------------------------ */
+/* Copy generators: Google Business post, before/after caption         */
+/* ------------------------------------------------------------------ */
+
+export type PostTopic = "tip" | "season" | "offer" | "proof" | "plan";
+
+/** Google Business Profile posts top out at 1,500 characters. */
+export const GBP_MAX = 1500;
+
+export function googlePost(topic: PostTopic, settings: Settings, lang: ReportLang, opts: { offer?: string; area?: string; recovery?: number } = {}) {
+  const biz = settings.businessName || "Dryer Vent Services";
+  const area = opts.area?.trim() || (lang === "he" ? "סטטן איילנד, ניו יורק וניו ג'רזי" : "Staten Island, NY and NJ");
+  const phone = settings.phone.trim();
+  const link = settings.bookingUrl?.trim() || settings.site.trim();
+  const cta: Record<ReportLang, string> = {
+    en: `Book online${link ? ` at ${link}` : ""}${phone ? ` or call ${phone}` : ""}.`,
+    es: `Reserve en línea${link ? ` en ${link}` : ""}${phone ? ` o llame al ${phone}` : ""}.`,
+    he: `להזמנה${link ? `: ${link}` : ""}${phone ? ` או בטלפון ${phone}` : ""}.`,
+  };
+  const recovery = opts.recovery && opts.recovery > 0 ? Math.round(opts.recovery) : 0;
+  const bodies: Record<PostTopic, Record<ReportLang, string>> = {
+    tip: {
+      en: "Quick tip: if your clothes take more than one cycle to dry, or the laundry room gets hot, your dryer vent is probably clogged. Lint builds up in the duct where you can't see it, and it's the leading cause of dryer fires. A cleaning takes about an hour and you'll feel the difference on the first load.",
+      es: "Consejo: si la ropa necesita más de un ciclo para secarse o el cuarto de lavado se calienta, el ducto de la secadora probablemente está tapado. La pelusa se acumula donde no se ve y es la causa principal de incendios de secadoras. La limpieza toma cerca de una hora.",
+      he: "טיפ: אם הכביסה צריכה יותר מסבב אחד כדי להתייבש, או שחדר הכביסה מתחמם, כנראה שצינור המייבש סתום. המוך מצטבר בצינור במקום שלא רואים, וזו הסיבה המובילה לשריפות מייבש. ניקוי לוקח בערך שעה ומרגישים את ההבדל כבר בכביסה הראשונה.",
+    },
+    season: {
+      en: "Heating season is here, and dryer fires peak in the colder months. Before the holidays bring extra loads of towels and bedding, have your dryer vent checked and cleaned. We measure the airflow before and after so you can see the difference.",
+      es: "Llegó la temporada de calefacción, y los incendios de secadoras aumentan en los meses fríos. Antes de las fiestas, revise y limpie el ducto de su secadora. Medimos el flujo de aire antes y después.",
+      he: "עונת החימום כאן, ושריפות מייבש מגיעות לשיא בחודשים הקרים. לפני שהחגים מביאים עוד מגבות ומצעים, כדאי לבדוק ולנקות את צינור המייבש. אנחנו מודדים את זרימת האוויר לפני ואחרי כדי שתראו את ההבדל.",
+    },
+    offer: {
+      en: `This month only: ${opts.offer?.trim() || "$20 off"} a full dryer vent cleaning. Includes an airflow test before and after, a lint trap and transition check, and a written report with photos.`,
+      es: `Solo este mes: ${opts.offer?.trim() || "$20 de descuento"} en la limpieza completa del ducto de secadora. Incluye prueba de flujo de aire antes y después e informe con fotos.`,
+      he: `החודש בלבד: ${opts.offer?.trim() || "20$ הנחה"} על ניקוי צינור מייבש מלא. כולל מדידת זרימה לפני ואחרי, בדיקת מסנן וצינור חיבור, ודוח כתוב עם תמונות.`,
+    },
+    proof: {
+      en: recovery
+        ? `From a job this week: airflow went up ${recovery}% after cleaning. Your dryer works less, dries faster, and the fire risk drops. Every visit comes with before and after readings and photos.`
+        : "Every cleaning comes with airflow readings before and after, plus photos, so you see exactly what came out of your vent and how much better it breathes.",
+      es: recovery
+        ? `De un trabajo esta semana: el flujo de aire subió ${recovery}% después de la limpieza. Su secadora trabaja menos y seca más rápido.`
+        : "Cada limpieza incluye mediciones de flujo de aire antes y después, con fotos.",
+      he: recovery
+        ? `מעבודה השבוע: זרימת האוויר עלתה ב-${recovery}% אחרי הניקוי. המייבש עובד פחות, מייבש מהר יותר, וסיכון השריפה יורד.`
+        : "כל ניקוי כולל מדידות זרימה לפני ואחרי ותמונות, כדי שתראו בדיוק מה יצא מהצינור.",
+    },
+    plan: {
+      en: "Never think about your dryer vent again: our yearly maintenance plan books your cleaning automatically, with priority scheduling and member pricing on repairs. Great for landlords with several units.",
+      es: "Olvídese del ducto de la secadora: nuestro plan anual programa su limpieza automáticamente, con prioridad y precios de socio. Ideal para propietarios con varias unidades.",
+      he: "לא צריך לזכור יותר את צינור המייבש: תוכנית התחזוקה השנתית שלנו קובעת לכם ניקוי אוטומטית, עם עדיפות בתיאום ומחירי מנוי לתיקונים. מעולה לבעלי נכסים עם כמה יחידות.",
+    },
+  };
+  const serving: Record<ReportLang, string> = {
+    en: `${biz}, serving ${area}.`,
+    es: `${biz}, sirviendo ${area}.`,
+    he: `${biz}, משרתים את ${area}.`,
+  };
+  return [bodies[topic][lang], serving[lang], cta[lang]].join("\n\n").slice(0, GBP_MAX);
+}
+
+export type CaptionStyle = "instagram" | "facebook" | "short";
+
+/** Caption for a before / after photo post, from a job's readings when they are real. */
+export function beforeAfterCaption(job: Job | null, settings: Settings, lang: ReportLang, style: CaptionStyle) {
+  const biz = settings.businessName || "Dryer Vent Services";
+  const m = job && hasRealReadings(job) ? jobMetrics(job) : null;
+  const area = job ? cityOf(job.clientAddress) : "";
+  const before = m ? Math.round(m.beforeCfm) : 0;
+  const after = m ? Math.round(m.afterCfm) : 0;
+  const pct = m && m.pct !== null ? Math.round(m.pct) : 0;
+  const lines: Record<ReportLang, string[]> = {
+    en: [
+      m && pct > 0 ? `Before: ${before} CFM. After: ${after} CFM. That's ${pct}% more airflow.` : "Before and after: this is what was hiding in one dryer vent.",
+      area ? `Today's job in ${area}.` : "",
+      "Clogged vents make dryers run longer and are the #1 cause of dryer fires.",
+      `${biz}${settings.phone.trim() ? ` · ${settings.phone.trim()}` : ""}`,
+    ],
+    es: [
+      m && pct > 0 ? `Antes: ${before} CFM. Después: ${after} CFM. ${pct}% más flujo de aire.` : "Antes y después: esto escondía un ducto de secadora.",
+      area ? `Trabajo de hoy en ${area}.` : "",
+      "Los ductos tapados hacen que la secadora trabaje más y son la causa #1 de incendios.",
+      `${biz}${settings.phone.trim() ? ` · ${settings.phone.trim()}` : ""}`,
+    ],
+    he: [
+      m && pct > 0 ? `לפני: ${before} CFM. אחרי: ${after} CFM. ${pct}% יותר זרימת אוויר.` : "לפני ואחרי: זה מה שהסתתר בצינור מייבש אחד.",
+      area ? `העבודה של היום ב${area}.` : "",
+      "צינור סתום גורם למייבש לעבוד יותר זמן והוא הגורם מספר 1 לשריפות מייבש.",
+      `${biz}${settings.phone.trim() ? ` · ${settings.phone.trim()}` : ""}`,
+    ],
+  };
+  const tags = "#dryerventcleaning #dryerfire #firesafety #statenisland #beforeandafter #homemaintenance";
+  const body = lines[lang].filter(Boolean);
+  if (style === "short") return body[0];
+  if (style === "instagram") return `${body.join("\n")}\n\n${tags}`;
+  return body.join("\n");
+}
+
+/** "Staten Island" from "12 Oak St, Staten Island, NY 10314" (best effort). */
+export function cityOf(address: string) {
+  const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 3) return parts[parts.length - 2].replace(/\d+/g, "").trim();
+  if (parts.length === 2) return parts[1].replace(/\b[A-Z]{2}\b|\d+/g, "").trim();
+  return "";
+}
+
+/** "Oak St" from "12 Oak St, Staten Island" (best effort). */
+export function streetOf(address: string) {
+  const first = address.split(",")[0]?.trim() ?? "";
+  return first.replace(/^\d+[A-Za-z]?(-\d+)?\s+/, "").replace(/\s*(apt|unit|#).*$/i, "").trim();
+}
+
+/* ------------------------------------------------------------------ */
+/* Neighbor marketing                                                  */
+/* ------------------------------------------------------------------ */
+
+export function neighborNote(settings: Settings, lang: ReportLang, street: string, offer: string) {
+  const biz = settings.businessName || "Dryer Vent Services";
+  const phone = settings.phone.trim();
+  const t: Record<ReportLang, string[]> = {
+    en: [
+      `Hi neighbor! ${biz} was on ${street || "your street"} today cleaning a dryer vent.`,
+      "Since we're already in the neighborhood, we can do yours this week too.",
+      offer ? `Neighbor special: ${offer}.` : "",
+      phone ? `Call or text ${phone}.` : "",
+    ],
+    es: [
+      `¡Hola vecino! ${biz} estuvo hoy en ${street || "su calle"} limpiando un ducto de secadora.`,
+      "Como ya estamos en el vecindario, podemos hacer el suyo esta semana.",
+      offer ? `Especial para vecinos: ${offer}.` : "",
+      phone ? `Llame o escriba al ${phone}.` : "",
+    ],
+    he: [
+      `שלום שכנים! ${biz} היו היום ב${street || "רחוב שלכם"} וניקו צינור מייבש.`,
+      "מאחר שאנחנו כבר בשכונה, נשמח לעשות גם את שלכם השבוע.",
+      offer ? `מבצע שכנים: ${offer}.` : "",
+      phone ? `טלפון / הודעה: ${phone}.` : "",
+    ],
+  };
+  return t[lang].filter(Boolean).join("\n");
 }

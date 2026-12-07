@@ -1,4 +1,7 @@
+import { Check, Copy } from "lucide-react";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
+import { copyText } from "@/lib/dvs/share";
 import { money } from "@/lib/dvs/calc";
 import { bestQrOption, cardFeePct, channelName, payMemo, paymentMethodsFor, type PayOption } from "@/lib/dvs/payments";
 import { useDvs } from "@/lib/dvs/store";
@@ -15,6 +18,8 @@ const COPY = {
     fee: "incl. {pct}% card fee",
     memo: "Please add {job} to the memo.",
     open: "Pay",
+    copy: "Copy",
+    copied: "Copied",
   },
   es: {
     title: "Cómo pagar",
@@ -23,8 +28,10 @@ const COPY = {
     zelle: "Enviar a",
     check: "A nombre de",
     fee: "incl. {pct}% de cargo por tarjeta",
-    memo: "Por favor incluya {job} en la nota.",
+    memo: "Incluya {job} en la nota del pago, por favor.",
     open: "Pagar",
+    copy: "Copiar",
+    copied: "Copiado",
   },
   he: {
     title: "איך משלמים",
@@ -35,6 +42,8 @@ const COPY = {
     fee: "כולל {pct}% עמלת כרטיס",
     memo: "נא לציין {job} בהערה.",
     open: "לתשלום",
+    copy: "העתקה",
+    copied: "הועתק",
   },
 } satisfies Record<ReportLang, Record<string, string>>;
 
@@ -122,6 +131,9 @@ function OptionRow({
   pct: number;
 }) {
   const prefix = option.id === "zelle" ? `${c.zelle} ` : option.id === "check" ? `${c.check} ` : "";
+  const [copied, setCopied] = useState(false);
+  // On screen, Zelle has no deep link: a copy button saves retyping the handle.
+  const copyable = !paper && option.id === "zelle";
   return (
     <li className="flex min-w-0 items-baseline justify-between gap-3 py-2 text-sm">
       <div className="min-w-0">
@@ -139,6 +151,21 @@ function OptionRow({
           )}
         </p>
       </div>
+      {copyable ? (
+        <button
+          type="button"
+          onClick={async () => {
+            if (await copyText(option.handle)) {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1800);
+            }
+          }}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1 self-center rounded-md border border-line px-2 text-xs font-bold"
+        >
+          {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+          {copied ? c.copied : c.copy}
+        </button>
+      ) : null}
       {option.amount > 0 ? (
         <div className="shrink-0 text-end">
           <p dir="ltr" className="font-mono font-bold">

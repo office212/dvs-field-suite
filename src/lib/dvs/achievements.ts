@@ -13,27 +13,51 @@ export type Achievement = {
   he: string;
   hintEn: string;
   hintHe: string;
-  /** 0..1 */
+  /** 0..1 toward the next tier (1 once every tier is reached). */
   progress: number;
   current: number;
+  /** The next tier's goal, or the top tier's once maxed. */
   goal: number;
+  /** True as soon as the first tier is reached: lower tiers count. */
   earned: boolean;
+  /** Tiers reached so far (0 = none). */
+  tier: number;
+  /** How many tiers this badge has. */
+  tiers: number;
+  /** Every tier's goal, lowest first. */
+  goals: number[];
+  /** Every tier reached. */
+  maxed: boolean;
 };
 
+const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
+
+export function tierName(tier: number) {
+  return ROMAN[tier - 1] ?? String(tier);
+}
+
 function tiered(id: string, en: string, he: string, hintEn: string, hintHe: string, value: number, goals: number[]): Achievement {
-  // Show the first tier not yet reached; once all are reached, the last one, earned.
-  const goal = goals.find((g) => value < g) ?? goals[goals.length - 1];
+  // Aim at the first tier not yet reached; once all are reached, the top one.
   const level = goals.filter((g) => value >= g).length;
+  const maxed = level >= goals.length;
+  const goal = maxed ? goals[goals.length - 1] : goals[level];
+  const floor = level > 0 ? goals[level - 1] : 0;
+  const progress = maxed ? 1 : Math.max(0, Math.min(1, (value - floor) / Math.max(1, goal - floor)));
+  const suffix = level > 0 ? ` ${tierName(level)}` : "";
   return {
     id,
-    en: level > 0 && value >= goal ? `${en} ${["I", "II", "III", "IV", "V"][level - 1] ?? ""}`.trim() : en,
-    he,
+    en: `${en}${suffix}`,
+    he: `${he}${suffix}`,
     hintEn: hintEn.replace("{n}", goal.toLocaleString("en-US")),
     hintHe: hintHe.replace("{n}", goal.toLocaleString("en-US")),
-    progress: Math.min(1, value / goal),
+    progress,
     current: value,
     goal,
-    earned: value >= goal,
+    earned: level > 0,
+    tier: level,
+    tiers: goals.length,
+    goals,
+    maxed,
   };
 }
 
@@ -50,6 +74,15 @@ export function achievements(archive: SavedJob[]): Achievement[] {
   const earlyStarts = jobs.filter((job) => job.clock.some((span) => new Date(span.start).getHours() < 8)).length;
   const foil = jobs.filter((job) => job.hazards.includes("h3") && job.actions.includes("a3")).length;
   const gas = jobs.filter((job) => job.dryer === "gas" && job.coPpm >= 0 && job.actions.includes("a7")).length;
+  const upsells = jobs.filter((job) => job.customItems.length > 0 || job.catalogOn.length > 1).length;
+  const reviews = jobs.filter((job) => job.reviewAskedAt).length;
+  const tipped = jobs.filter((job) => totals(job).tip > 0).length;
+  const seen = new Map<string, number>();
+  for (const job of jobs) {
+    const key = job.clientPhone.replace(/\D/g, "").slice(-10) || job.clientAddress.trim().toLowerCase();
+    if (key) seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  const regulars = [...seen.values()].filter((n) => n > 1).length;
 
   // Longest run of consecutive days with at least one job.
   const days = [...perDay.keys()].sort();
@@ -75,5 +108,9 @@ export function achievements(archive: SavedJob[]): Achievement[] {
     tiered("foil", "Foil hunter", "צייד הפויל", "{n} foil hoses replaced", "{n} צינורות פויל הוחלפו", foil, [5, 25, 75]),
     tiered("early", "Early bird", "משכים קום", "{n} jobs started before 8 am", "{n} עבודות שהתחילו לפני 8", earlyStarts, [1, 10, 30]),
     tiered("gas", "Gas guardian", "שומר הגז", "{n} gas lines verified", "{n} חיבורי גז נבדקו", gas, [5, 25, 75]),
+    tiered("upsell", "Upsell pro", "מלך התוספות", "{n} jobs with an add-on", "{n} עבודות עם תוספת", upsells, [5, 25, 100]),
+    tiered("reviews", "Word of mouth", "פה לאוזן", "{n} review requests sent", "{n} בקשות ביקורת נשלחו", reviews, [5, 25, 100]),
+    tiered("tips", "Crowd favorite", "אהוב הלקוחות", "{n} jobs with a tip", "{n} עבודות עם טיפ", tipped, [3, 15, 50]),
+    tiered("regulars", "Regulars", "לקוחות קבועים", "{n} clients who came back", "{n} לקוחות שחזרו", regulars, [3, 15, 50]),
   ];
 }

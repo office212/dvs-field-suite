@@ -1,11 +1,11 @@
-import { Copy, Pause, Play, RefreshCw, Search, Trash2, XCircle } from "lucide-react";
+import { Copy, Pause, Play, Printer, RefreshCw, Search, Trash2, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { latestJobs } from "@/lib/dvs/book";
 import { addMonthsISO, formatISODate, money, todayISO } from "@/lib/dvs/calc";
 import { buildClients, displayName, matchesClient, type Client } from "@/lib/dvs/crm";
-import { PLAN_STATUSES, PLAN_TIERS, TIER_COVERS, nextVisit, planSummary, renewalMessage, renewed, unitPrice, withTier } from "@/lib/dvs/plans";
+import { PLAN_STATUSES, PLAN_TIERS, TIER_COVERS, nextVisit, perVisit, planSummary, renewalMessage, renewed, unitPrice, withTier } from "@/lib/dvs/plans";
 import { copyText, whatsappUrl } from "@/lib/dvs/share";
 import { useDvs } from "@/lib/dvs/store";
 import { localeOf, useTx } from "@/lib/dvs/tx";
@@ -13,6 +13,7 @@ import type { ServicePlan } from "@/lib/dvs/types";
 import { ConfirmSheet } from "../leads/ConfirmSheet";
 import { Btn, Field, NumberInput, Segment, Sheet, Toggle, WhatsAppIcon, controlClass } from "../ui";
 import { statusLabel, tierLabel } from "./labels";
+import { printPlanCard } from "./print";
 import { usePlansUi } from "./state";
 
 export function PlanSheet() {
@@ -38,10 +39,15 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
   const next = nextVisit(draft);
 
   const valid = draft.clientName.trim().length > 0 || draft.clientPhone.replace(/\D/g, "").length >= 7;
+  const datesBad = draft.renewDate <= draft.startDate;
 
   const save = (plan = draft) => {
     if (!valid) {
       toast.error(L("Add the client's name or phone first.", "צריך שם או טלפון של הלקוח."));
+      return false;
+    }
+    if (plan.renewDate <= plan.startDate) {
+      toast.error(L("The renewal date has to be after the start.", "תאריך החידוש חייב להיות אחרי ההתחלה."));
       return false;
     }
     upsert("plans", {
@@ -151,7 +157,7 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
             </Field>
           </div>
           <p className="-mt-2 text-xs text-muted">
-            <span dir="ltr">{money(draft.price / 12)}</span> {L("a month", "לחודש")}
+            <span dir="ltr">{money(draft.price / 12)}</span> {L("a month", "לחודש")} · <span dir="ltr">{money(perVisit(draft))}</span> {L("per visit", "לביקור")}
             {next ? <> · {L("next visit {date}", "ביקור הבא {date}", { date: formatISODate(next, locale) })}</> : null}
           </p>
 
@@ -178,6 +184,7 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
               />
             </Field>
           </div>
+          {datesBad ? <p className="-mt-2 text-xs text-danger">{L("Renewal must come after the start date.", "החידוש חייב להיות אחרי תאריך ההתחלה.")}</p> : null}
 
           <Toggle
             on={draft.autoRenew}
@@ -193,7 +200,7 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
                 label={L("Status", "סטטוס")}
                 value={draft.status}
                 options={PLAN_STATUSES.map((id) => ({ id, label: statusLabel(lang, id) }))}
-                onChange={(status) => set({ status })}
+                onChange={(status) => set({ status, cancelledAt: status === "cancelled" ? (draft.cancelledAt ?? new Date().toISOString()) : undefined })}
               />
             </div>
           ) : null}
@@ -224,7 +231,7 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
                 {L("Pause", "השהה")}
               </Btn>
             ) : (
-              <Btn onClick={() => apply({ ...draft, status: "active" }, L("Plan active again", "התוכנית פעילה שוב"))}>
+              <Btn onClick={() => apply({ ...draft, status: "active", cancelledAt: undefined }, L("Plan active again", "התוכנית פעילה שוב"))}>
                 <Play className="size-4" />
                 {L("Resume", "הפעל")}
               </Btn>
@@ -235,6 +242,11 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
                 href={whatsappUrl(draft.clientPhone, renewalMessage(draft, settings))}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => {
+                  const next = { ...draft, remindedAt: new Date().toISOString() };
+                  setDraft(next);
+                  save(next);
+                }}
               >
                 <WhatsAppIcon className="size-4" />
                 {L("Renewal text", "הודעת חידוש")}
@@ -249,6 +261,10 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
             >
               <Copy className="size-4" />
               {L("Copy summary", "העתק סיכום")}
+            </Btn>
+            <Btn onClick={() => printPlanCard(draft, settings)}>
+              <Printer className="size-4" />
+              {L("Plan card", "כרטיס מנוי")}
             </Btn>
             {draft.status !== "cancelled" ? (
               <Btn tone="ghost" onClick={() => setConfirm("cancel")}>
@@ -274,7 +290,7 @@ function PlanForm({ initial, isNew, onClose }: { initial: ServicePlan; isNew: bo
         )}
         confirmLabel={L("Cancel plan", "בטל תוכנית")}
         danger
-        onConfirm={() => apply({ ...draft, status: "cancelled", autoRenew: false }, L("Plan cancelled", "התוכנית בוטלה"))}
+        onConfirm={() => apply({ ...draft, status: "cancelled", autoRenew: false, cancelledAt: new Date().toISOString() }, L("Plan cancelled", "התוכנית בוטלה"))}
       />
       <ConfirmSheet
         open={confirm === "delete"}

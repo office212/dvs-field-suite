@@ -1,1 +1,130 @@
-{"background_color": "#FDF8F0", "description": "Field command suite for a dryer vent business: airflow diagnostics, photo evidence, pricing, certificates, schedule, clients, money and stock. Works fully offline.", "display": "standalone", "icons": [{"purpose": "any", "sizes": "192x192", "src": "./icons/icon-192.png", "type": "image/png"}, {"purpose": "any", "sizes": "512x512", "src": "./icons/icon-512.png", "type": "image/png"}, {"purpose": "maskable", "sizes": "512x512", "src": "./icons/icon-maskable-512.png", "type": "image/png"}], "lang": "en", "dir": "auto", "name": "DVS Field Suite", "scope": ".", "short_name": "DVS Field Suite", "start_url": ".", "theme_color": "#FFFFFF", "shortcuts": [{"name": "New visit", "short_name": "New visit", "url": "./?action=new", "icons": [{"src": "./icons/icon-192.png", "sizes": "192x192"}]}, {"name": "Today", "short_name": "Today", "url": "./?screen=home", "icons": [{"src": "./icons/icon-192.png", "sizes": "192x192"}]}, {"name": "Schedule", "short_name": "Schedule", "url": "./?screen=schedule", "icons": [{"src": "./icons/icon-192.png", "sizes": "192x192"}]}, {"name": "Clients", "short_name": "Clients", "url": "./?screen=clients", "icons": [{"src": "./icons/icon-192.png", "sizes": "192x192"}]}], "categories": ["business", "productivity", "utilities"]}
+{
+  "background_color": "#EDF0F5",
+  "description": "Field command suite for a dryer vent business: airflow diagnostics, photo evidence, pricing, certificates, schedule, clients, money and stock. Works fully offline.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "./icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "./icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "./icons/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "en",
+  "dir": "auto",
+  "name": "DVS Field Suite",
+  "scope": ".",
+  "short_name": "DVS Field Suite",
+  "start_url": ".",
+  "theme_color": "#FFFFFF",
+  "shortcuts": [
+    {
+      "name": "New visit",
+      "short_name": "New visit",
+      "url": "./?action=new",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "description": "Start a new dryer vent visit"
+    },
+    {
+      "name": "Today",
+      "short_name": "Today",
+      "url": "./?screen=home",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "description": "Today's appointments, money and follow-ups"
+    },
+    {
+      "name": "Schedule",
+      "short_name": "Schedule",
+      "url": "./?screen=schedule",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "description": "The calendar and tomorrow's reminders"
+    },
+    {
+      "name": "Clients",
+      "short_name": "Clients",
+      "url": "./?screen=clients",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "description": "Every client and when they're due"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity",
+    "utilities"
+  ],
+  "id": "./",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  },
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            ".dvspack",
+            "application/gzip",
+            "application/octet-stream",
+            "application/json"
+          ]
+        }
+      ]
+    }
+  },
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/octet-stream": [
+          ".dvspack"
+        ]
+      }
+    }
+  ]
+}

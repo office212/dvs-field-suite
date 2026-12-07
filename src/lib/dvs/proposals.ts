@@ -702,3 +702,139 @@ export function kindFromText(text: string): ProposalKind {
   if (/install|new vent|wall|קיר|התקנה/.test(t)) return "wall";
   return "custom";
 }
+
+/* ------------------------------------------------------------------ */
+/* Owner list helpers: pipeline, follow-ups, sorting, export            */
+/* ------------------------------------------------------------------ */
+
+export type PipelineStage = { status: ProposalStatus; count: number; value: number };
+
+/** Count and value at each stage, in pipeline order. */
+export function pipeline(proposals: Proposal[]): PipelineStage[] {
+  return PROPOSAL_STATUSES.map((status) => {
+    const list = proposals.filter((p) => p.status === status);
+    return { status, count: list.length, value: Math.round(list.reduce((sum, p) => sum + proposalValue(p), 0) * 100) / 100 };
+  });
+}
+
+/** Days since the proposal went out (null for drafts). */
+export function daysSinceSent(proposal: Pick<Proposal, "sentAt">, today = todayISO()) {
+  if (!proposal.sentAt) return null;
+  const t = Date.parse(proposal.sentAt);
+  return Number.isFinite(t) ? daysBetweenISO(isoFromDate(new Date(t)), today) : null;
+}
+
+export type FollowUp = { proposal: Proposal; reason: "expiring" | "waiting" | "expired"; days: number };
+
+/**
+ * Sent proposals that deserve a nudge: expiring within a week, expired in the
+ * last two weeks, or waiting 3+ days. Skipped when nudged in the last 2 days.
+ */
+export function followUps(proposals: Proposal[], today = todayISO()): FollowUp[] {
+  const out: FollowUp[] = [];
+  for (const p of proposals) {
+    if (p.status !== "sent") continue;
+    const nudged = p.nudgedAt ? daysBetweenISO(isoFromDate(new Date(Date.parse(p.nudgedAt))), today) : null;
+    if (nudged !== null && nudged < 2) continue;
+    const left = daysLeft(p, today);
+    const since = daysSinceSent(p, today) ?? 0;
+    if (left < 0 && left >= -14) out.push({ proposal: p, reason: "expired", days: -left });
+    else if (left >= 0 && left <= 7) out.push({ proposal: p, reason: "expiring", days: left });
+    else if (left > 7 && since >= 3) out.push({ proposal: p, reason: "waiting", days: since });
+  }
+  const order = { expiring: 0, expired: 1, waiting: 2 };
+  return out.sort((a, b) => order[a.reason] - order[b.reason] || (a.reason === "waiting" ? b.days - a.days : a.days - b.days));
+}
+
+/** A friendly nudge for WhatsApp / SMS. */
+export function nudgeMessage(proposal: Proposal, settings: Pick<Settings, "businessName" | "techName">, lang: ReportLang, today = todayISO()) {
+  const first = proposal.clientName.trim().split(/\s+/)[0] || (lang === "en" ? "there" : "");
+  const biz = settings.businessName.trim() || "Dryer Vent Services";
+  const tech = settings.techName.trim() || biz;
+  const left = daysLeft(proposal, today);
+  const until = formatISODate(expiresOn(proposal), lang === "he" ? "he-IL" : lang === "es" ? "es-US" : "en-US");
+  const t: Record<ReportLang, string> = {
+    en:
+      left >= 0
+        ? `Hi ${first}, it's ${tech} from ${biz}. Just checking in on the proposal for the ${proposal.title.toLowerCase()} (${proposal.number}). The prices hold until ${until}. Any questions I can answer?`
+        : `Hi ${first}, it's ${tech} from ${biz}. The proposal for the ${proposal.title.toLowerCase()} (${proposal.number}) just expired, but I can still honor it this week if you'd like to go ahead.`,
+    es:
+      left >= 0
+        ? `Hola ${first}, le escribe ${tech} de ${biz}. Solo quería saber si tiene preguntas sobre la propuesta (${proposal.number}). Los precios valen hasta el ${until}.`
+        : `Hola ${first}, le escribe ${tech} de ${biz}. La propuesta (${proposal.number}) venció, pero puedo mantener el precio esta semana si desea seguir adelante.`,
+    he:
+      left >= 0
+        ? `שלום ${first}, כאן ${tech} מ-${biz}. רציתי לבדוק לגבי הצעת העבודה (${proposal.number}). המחירים בתוקף עד ${until}. יש שאלות?`
+        : `שלום ${first}, כאן ${tech} מ-${biz}. תוקף ההצעה (${proposal.number}) פג, אבל אשמח לכבד אותה עוד השבוע אם תרצו להתקדם.`,
+  };
+  return t[lang];
+}
+
+export type ProposalSort = "newest" | "value" | "expiring" | "name";
+
+export function sortProposals(list: Proposal[], sort: ProposalSort, today = todayISO()) {
+  const copy = [...list];
+  if (sort === "value") return copy.sort((a, b) => proposalValue(b) - proposalValue(a));
+  if (sort === "name") return copy.sort((a, b) => (a.clientName || a.clientPhone).localeCompare(b.clientName || b.clientPhone));
+  if (sort === "expiring")
+    return copy.sort((a, b) => {
+      const ao = isOpen(a) ? daysLeft(a, today) : Infinity;
+      const bo = isOpen(b) ? daysLeft(b, today) : Infinity;
+      return ao - bo || b.createdAt.localeCompare(a.createdAt);
+    });
+  return copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Search that also looks at option names and line items ("booster", "roof cap"). */
+export function matchesProposalDeep(proposal: Proposal, query: string) {
+  if (matchesProposal(proposal, query)) return true;
+  const q = query.trim().toLowerCase();
+  return proposal.options.some((o) => o.name.toLowerCase().includes(q) || o.lines.some((l) => l.text.toLowerCase().includes(q)));
+}
+
+/** Average days from sent to decided, and average accepted deal. */
+export function decisionStats(proposals: Proposal[]) {
+  const decided = proposals.filter((p) => (p.status === "accepted" || p.status === "declined") && p.sentAt && p.decidedAt);
+  const days = decided.map((p) => Math.max(0, (Date.parse(p.decidedAt!) - Date.parse(p.sentAt!)) / 86_400_000)).filter(Number.isFinite);
+  const won = proposals.filter((p) => p.status === "accepted");
+  return {
+    avgDaysToDecide: days.length ? Math.round((days.reduce((a, b) => a + b, 0) / days.length) * 10) / 10 : null,
+    avgWon: won.length ? Math.round(won.reduce((s, p) => s + proposalValue(p), 0) / won.length) : null,
+  };
+}
+
+/** Win rate per template kind, for kinds with at least one decision. */
+export function winRateByKind(proposals: Proposal[]) {
+  const rows = new Map<string, { kind: string; won: number; lost: number }>();
+  for (const p of proposals) {
+    if (p.status !== "accepted" && p.status !== "declined") continue;
+    const kind = kindOf(p.kind);
+    const row = rows.get(kind) ?? { kind, won: 0, lost: 0 };
+    if (p.status === "accepted") row.won += 1;
+    else row.lost += 1;
+    rows.set(kind, row);
+  }
+  return [...rows.values()].map((r) => ({ ...r, rate: Math.round((r.won / (r.won + r.lost)) * 100) })).sort((a, b) => b.won + b.lost - (a.won + a.lost));
+}
+
+export function proposalsCsv(proposals: Proposal[]) {
+  const esc = (v: string | number) => {
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const head = ["Number", "Created", "Client", "Phone", "Address", "Title", "Status", "Value", "Sent", "Decided", "Expires"];
+  const rows = proposals.map((p) => [
+    p.number,
+    createdOn(p),
+    p.clientName,
+    p.clientPhone,
+    p.clientAddress,
+    p.title,
+    p.status,
+    proposalValue(p).toFixed(2),
+    p.sentAt?.slice(0, 10) ?? "",
+    p.decidedAt?.slice(0, 10) ?? "",
+    expiresOn(p),
+  ]);
+  return [head, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+}

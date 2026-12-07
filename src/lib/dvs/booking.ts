@@ -2,6 +2,7 @@ import { isoFromDate, todayISO } from "./calc";
 import { catalogVisible, COMPANY } from "./content";
 import {
   addDaysISO,
+  blockedWindows,
   ceilTo,
   DEFAULT_DAY_END,
   endMinutes,
@@ -80,6 +81,10 @@ export type WindowOptions = {
   /** Visit length that has to fit after arriving. */
   durationMin: number;
   now?: Date;
+  /** Time off on that day as [start, end) minutes. */
+  blocked?: (readonly [number, number])[];
+  /** Travel padding kept around existing bookings. */
+  buffer?: number;
 };
 
 /**
@@ -97,9 +102,11 @@ export function freeWindows(list: Appointment[], date: string, opts: WindowOptio
   if (date < today) return [];
   // Same-day windows need an hour of notice.
   const earliest = date === today ? Math.max(open, ceilTo(nowMinutes(now) + 60, 5)) : open;
-  const busy = list
-    .filter((appt) => appt.date === date && holdsSlot(appt))
-    .map((appt) => [startMinutes(appt), endMinutes(appt)] as const);
+  const pad = Math.max(0, opts.buffer ?? 0);
+  const busy = [
+    ...list.filter((appt) => appt.date === date && holdsSlot(appt)).map((appt) => [startMinutes(appt) - pad, endMinutes(appt) + pad] as const),
+    ...(opts.blocked ?? []),
+  ];
 
   const out: number[] = [];
   for (let start = open; start + Math.min(size, duration) <= close; start += size) {
@@ -157,7 +164,8 @@ export function slotInWindow(
 /* ------------------------------------------------------------------ */
 
 export type BookingLinkOptions = {
-  settings: Pick<Settings, "businessName" | "phone" | "site" | "dayStart" | "slotMinutes">;
+  settings: Pick<Settings, "businessName" | "phone" | "site" | "dayStart" | "slotMinutes"> &
+    Partial<Pick<Settings, "dayEnd" | "timeOff" | "travelBufferMin">>;
   appointments: Appointment[];
   lang: ReportLang;
   /** How many days ahead to offer, starting today. */
@@ -194,6 +202,9 @@ export function buildBookingPayload(options: BookingLinkOptions): BookingPayload
     if (weekday === 0 && !options.sundays) continue;
     const starts = freeWindows(options.appointments, date, {
       dayStart: options.settings.dayStart,
+      dayEnd: options.settings.dayEnd || undefined,
+      blocked: blockedWindows(options.settings.timeOff, date),
+      buffer: options.settings.travelBufferMin ?? 0,
       windowMinutes,
       durationMin,
       now,
@@ -494,15 +505,55 @@ export type ParsedRequest = {
   via: "code" | "guess";
 };
 
-const LABELS: Record<"n" | "p" | "a" | "u" | "o", RegExp> = {
-  n: /^(name|full name|nombre|שם(?: מלא)?)\s*[:：-]\s*(.+)$/i,
-  p: /^(phone|tel|cell|mobile|tel[eé]fono|celular|טלפון|נייד)\s*[:：-]\s*(.+)$/i,
-  a: /^(address|addr|direcci[oó]n|כתובת)\s*[:：-]\s*(.+)$/i,
+const LABELS: Record<"n" | "p" | "a" | "u" | "o" | "s" | "w" | "e", RegExp> = {
+  n: /^(name|full name|customer|client|contact|nombre(?: completo)?|שם(?: מלא)?)\s*[:：-]\s*(.+)$/i,
+  p: /^(phone|phone number|tel|cell|mobile|number|tel[eé]fono|celular|whatsapp|טלפון|נייד|מספר)\s*[:：-]\s*(.+)$/i,
+  a: /^(address|addr|service address|location|direcci[oó]n|ubicaci[oó]n|כתובת)\s*[:：-]\s*(.+)$/i,
+  s: /^(services?|service needed|servicios?|שירות(?:ים)?)\s*[:：-]\s*(.+)$/i,
+  w: /^(when|preferred time|date|cu[aá]ndo|fecha|מתי|מועד)\s*[:：-]\s*(.+)$/i,
+  e: /^(e-?mail|correo|מייל|אימייל)\s*[:：-]\s*(.+)$/i,
   u: /^(apt|apartment|unit|floor|apt\s*\/\s*floor|apartamento|piso|apto\.?\s*\/\s*piso|דירה|קומה|דירה\s*\/\s*קומה)\s*[:：-]\s*(.+)$/i,
   o: /^(notes?|comments?|notas?|comentarios?|הערות)\s*[:：-]\s*(.+)$/i,
 };
 
-const PHONE_RE = /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/;
+const PHONE_RE = /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}|\+\d{1,3}[\s.-]?\d{1,4}[\s.-]?\d{3}[\s.-]?\d{3,4}|\b05\d[\s-]?\d{3}[\s-]?\d{4}\b/;
+const UNIT_IN_ADDR = /[,\s]+((?:apt\.?|apartment|unit|suite|ste\.?|fl(?:oor)?\.?|#)\s*[\w-]+)(?=\s*,|\s*$)/i;
+const STREET_INLINE =
+  /\b\d{1,6}[a-z]?\s+(?:[A-Z][\w.'-]*\s+){1,4}(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Pl|Place|Ct|Court|Ln|Lane|Dr|Drive|Pkwy|Parkway|Way|Ter|Terrace|Hwy|Highway|Loop)\b\.?[^.\n!?]*/;
+const NAME_INTRO = /\b(?:my name is|this is|i'?m|me llamo|soy|שמי|קוראים לי)\s+([A-Za-zÀ-ſ֐-׿'.-]+(?:\s+[A-Za-zÀ-ſ֐-׿'.-]+)?)/i;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** "Dec 9", "12/9", "tomorrow" with "10am" / "2:30 pm" / "morning" → a 2-hour window, best effort. */
+export function guessWindow(text: string, today = todayISO()): BookingRequest["w"] | undefined {
+  const t = text.toLowerCase();
+  let date = "";
+  const [ty, tm] = today.split("-").map(Number);
+  const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const roll = (m: number, d: number) => {
+    const guess = iso(ty, m, d);
+    return guess < today ? iso(ty + 1, m, d) : guess;
+  };
+  const named = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/.exec(t);
+  const slash = /\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/.exec(t);
+  if (named) date = roll(MONTHS.indexOf(named[1]) + 1, Number(named[2]));
+  else if (slash && Number(slash[1]) <= 12 && Number(slash[2]) <= 31) date = roll(Number(slash[1]), Number(slash[2]));
+  else if (/\b(tomorrow|mañana|מחר)\b/.test(t)) {
+    const d = new Date(ty, tm - 1, Number(today.slice(8)) + 1);
+    date = iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
+  if (!date || !DATE_RE.test(date)) return undefined;
+  let start = -1;
+  const clock = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)/.exec(t);
+  if (clock) {
+    let h = Number(clock[1]) % 12;
+    if (clock[3].startsWith("p")) h += 12;
+    start = h * 60 + Number(clock[2] ?? 0);
+  } else if (/morning|mañana temprano|בוקר/.test(t)) start = 9 * 60;
+  else if (/afternoon|tarde|צהריים/.test(t)) start = 13 * 60;
+  else if (/evening|noche|ערב/.test(t)) start = 16 * 60;
+  if (start < 0) start = 9 * 60;
+  return { d: date, t: Math.min(start, 22 * 60), l: 120 };
+}
 const STREET_RE = /^\s*\d+[a-z]?(-\d+)?\s+[a-zA-ZÀ-ſ֐-׿]/;
 
 /**
@@ -534,8 +585,42 @@ export function parseBookingRequest(text: string): ParsedRequest | null {
     }
   }
   if (!fields.p) fields.p = PHONE_RE.exec(input)?.[0];
+  if (fields.p) fields.p = PHONE_RE.exec(fields.p)?.[0] ?? fields.p;
   if (!fields.a) fields.a = lines.find((line) => STREET_RE.test(line) && !PHONE_RE.test(line));
-  const request = validateRequest({ v: 1, n: fields.n, p: fields.p, a: fields.a, u: fields.u, o: fields.o });
+  // An address mid-sentence: "I'm at 12 Oak St Apt 3B, Staten Island NY. Call me…"
+  if (!fields.a) fields.a = STREET_INLINE.exec(input)?.[0].replace(/[\s,]+$/, "");
+  // "12 Oak St Apt 3B" → address + unit, when the unit wasn't given on its own line.
+  if (fields.a && !fields.u) {
+    const unit = UNIT_IN_ADDR.exec(fields.a);
+    if (unit) {
+      fields.u = unit[1];
+      fields.a = (fields.a.slice(0, unit.index) + fields.a.slice(unit.index + unit[0].length)).replace(/\s+,/g, ",").trim();
+    }
+  }
+  // "Hi, this is Dana Cohen…" when there's no Name: line.
+  if (!fields.n) fields.n = NAME_INTRO.exec(input)?.[1]?.replace(/[.,!]+$/, "");
+  const lower = input.toLowerCase();
+  const services: [string, string][] = (fields.s ?? "")
+    .split(/[,;+]|\band\b/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, MAX_SERVICES)
+    .map((name) => ["", name]);
+  const heard = HEARD_OPTIONS.find((h) => h !== "other" && h !== "repeat" && lower.includes(h));
+  const dryer = /\bgas\b|\bgas dryer|\bde gas\b|גז/.test(lower) ? "gas" : /\belectric\b|eléctric|חשמל/.test(lower) ? "electric" : undefined;
+  const notes = [fields.o, fields.e ? `Email: ${fields.e}` : ""].filter(Boolean).join(" · ") || undefined;
+  const request = validateRequest({
+    v: 1,
+    n: fields.n,
+    p: fields.p,
+    a: fields.a,
+    u: fields.u,
+    o: notes,
+    s: services,
+    g: dryer,
+    h: heard,
+    w: guessWindow(fields.w ?? input),
+  });
   if (!request) return null;
   return { request, via: "guess" };
 }

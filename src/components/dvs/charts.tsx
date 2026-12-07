@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useDvs } from "@/lib/dvs/store";
 
@@ -47,15 +47,68 @@ export function Legend({ series, className }: { series: (Series & { dashed?: boo
   );
 }
 
-function ChartFrame({ readout, children, legend }: { readout: ReactNode; children: ReactNode; legend?: ReactNode }) {
+function ChartFrame({
+  readout,
+  children,
+  legend,
+  tip,
+  count,
+  active,
+  onActive,
+  label,
+}: {
+  readout: ReactNode;
+  children: ReactNode;
+  legend?: ReactNode;
+  /** Floating tooltip over the plot: x as a 0..1 share of the width, y as a 0..1 share of the height. */
+  tip?: { x: number; y: number; text: ReactNode } | null;
+  /** With count/active/onActive the plot takes arrow keys, Home and End. */
+  count?: number;
+  active?: number | null;
+  onActive?: (index: number | null) => void;
+  label?: string;
+}) {
+  function onKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (!onActive || !count) return;
+    const rtl = document.documentElement.dir === "rtl";
+    const current = active ?? -1;
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = rtl ? current - 1 : current + 1;
+    else if (event.key === "ArrowLeft") next = rtl ? current + 1 : current - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = count - 1;
+    else if (event.key === "Escape") {
+      onActive(null);
+      return;
+    }
+    if (next === null) return;
+    event.preventDefault();
+    onActive(Math.max(0, Math.min(count - 1, next < 0 ? count - 1 : next)));
+  }
   return (
     <div>
       {legend}
       <p className="tabular mt-1 min-h-5 truncate text-xs font-semibold text-fg" aria-live="polite">
         {readout}
       </p>
-      <div dir="ltr" className="mt-1">
+      <div
+        dir="ltr"
+        className="relative mt-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        tabIndex={onActive && count ? 0 : undefined}
+        aria-label={onActive && count ? label : undefined}
+        onKeyDown={onKey}
+        onBlur={() => onActive?.(null)}
+      >
         {children}
+        {tip ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold whitespace-nowrap text-fg shadow-lift"
+            style={{ left: `${Math.max(8, Math.min(92, tip.x * 100))}%`, top: `calc(${Math.max(0, tip.y * 100)}% - 6px)` }}
+          >
+            {tip.text}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -74,6 +127,7 @@ export function ColumnChart({
   format,
   height = 200,
   idleText,
+  refLine,
 }: {
   title: string;
   data: ColumnDatum[];
@@ -82,6 +136,8 @@ export function ColumnChart({
   height?: number;
   /** Readout shown when nothing is hovered. */
   idleText?: string;
+  /** Dashed reference line, e.g. the average or a goal. */
+  refLine?: { value: number; label: string };
 }) {
   const titleId = useId();
   const [active, setActive] = useState<number | null>(null);
@@ -89,7 +145,7 @@ export function ColumnChart({
   const pad = { top: 8, right: 8, bottom: 24, left: 44 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const max = niceMax(Math.max(0, ...data.map((d) => d.values.reduce((a, b) => a + b, 0))));
+  const max = niceMax(Math.max(0, refLine?.value ?? 0, ...data.map((d) => d.values.reduce((a, b) => a + b, 0))));
   const slot = plotW / Math.max(1, data.length);
   const barW = Math.max(3, Math.min(36, slot - 2));
   // Thin out x labels so they never collide.
@@ -102,9 +158,26 @@ export function ColumnChart({
         .map((s, i) => (series.length > 1 ? `${s.name} ${format(hovered.values[i] ?? 0)}` : format(hovered.values[i] ?? 0)))
         .join(" · ")}`
     : (idleText ?? "");
+  const hoveredTotal = hovered ? hovered.values.reduce((a, b) => a + b, 0) : 0;
+  const tip =
+    hovered && active !== null
+      ? {
+          x: (pad.left + slot * active + slot / 2) / width,
+          y: (pad.top + plotH - (hoveredTotal / max) * plotH) / height,
+          text: format(hoveredTotal),
+        }
+      : null;
 
   return (
-    <ChartFrame readout={readout} legend={series.length > 1 ? <Legend series={series} /> : undefined}>
+    <ChartFrame
+      readout={readout}
+      legend={series.length > 1 ? <Legend series={series} /> : undefined}
+      tip={tip}
+      count={data.length}
+      active={active}
+      onActive={setActive}
+      label={title}
+    >
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="block h-auto w-full"
@@ -176,6 +249,23 @@ export function ColumnChart({
             </g>
           );
         })}
+        {refLine && refLine.value > 0 ? (
+          <g aria-hidden="true">
+            <line
+              x1={pad.left}
+              x2={width - pad.right}
+              y1={pad.top + plotH - (refLine.value / max) * plotH}
+              y2={pad.top + plotH - (refLine.value / max) * plotH}
+              stroke="var(--color-navy)"
+              strokeOpacity="0.55"
+              strokeWidth="1.5"
+              strokeDasharray="6 4"
+            />
+            <text x={width - pad.right} y={pad.top + plotH - (refLine.value / max) * plotH - 4} textAnchor="end" fontSize="10" fontWeight="700" fill="var(--color-muted)">
+              {refLine.label}
+            </text>
+          </g>
+        ) : null}
       </svg>
     </ChartFrame>
   );
@@ -225,7 +315,7 @@ export function LineChart({
           .join(" · ")}`
       : (idleText ?? "");
 
-  function onMove(event: MouseEvent<SVGSVGElement>) {
+  function onMove(event: PointerEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect();
     const x = ((event.clientX - box.left) / box.width) * width;
     const step = count <= 1 ? plotW : plotW / (count - 1);
@@ -233,16 +323,31 @@ export function LineChart({
     setActive(Math.max(0, Math.min(count - 1, index)));
   }
 
+  const tipValues = active !== null ? series.map((s) => s.values[active]).filter((v): v is number => v !== null && v !== undefined) : [];
+  const tip =
+    active !== null && tipValues.length
+      ? {
+          x: xAt(active) / width,
+          y: yAt(Math.max(...tipValues)) / height,
+          text: series
+            .filter((s) => s.values[active] !== null && s.values[active] !== undefined)
+            .map((s) => format(s.values[active] as number))
+            .join(" / "),
+        }
+      : null;
+
   return (
-    <ChartFrame readout={readout} legend={<Legend series={series} />}>
+    <ChartFrame readout={readout} legend={<Legend series={series} />} tip={tip} count={count} active={active} onActive={setActive} label={title}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="block h-auto w-full touch-pan-y"
         role="img"
         aria-labelledby={titleId}
-        onMouseMove={onMove}
-        onMouseLeave={() => setActive(null)}
-        onClick={onMove}
+        onPointerMove={onMove}
+        onPointerDown={onMove}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setActive(null);
+        }}
       >
         <title id={titleId}>{title}</title>
         {ticks.map((tick) => (
@@ -504,5 +609,116 @@ export function DataTable({ summary, head, rows }: { summary: string; head: stri
         </table>
       </div>
     </details>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Sparkline                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Tiny trend line for a stat tile. Gaps (null) break the line. */
+export function Sparkline({
+  values,
+  title,
+  color = "var(--color-accent)",
+  className,
+}: {
+  values: (number | null)[];
+  title: string;
+  color?: string;
+  className?: string;
+}) {
+  const nums = values.filter((v): v is number => v !== null);
+  if (nums.length < 2) return null;
+  const w = 100;
+  const h = 28;
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const span = max - min || 1;
+  const x = (i: number) => (values.length <= 1 ? w / 2 : (w * i) / (values.length - 1));
+  const y = (v: number) => h - 3 - ((v - min) / span) * (h - 6);
+  let d = "";
+  let pen = false;
+  values.forEach((v, i) => {
+    if (v === null) {
+      pen = false;
+      return;
+    }
+    d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+    pen = true;
+  });
+  const lastIndex = values.map((v) => v !== null).lastIndexOf(true);
+  const last = values[lastIndex] as number;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn("block h-7 w-full", className)} role="img" aria-label={title}>
+      <title>{title}</title>
+      <path d={d} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={x(lastIndex)} cy={y(last)} r="2.5" fill={color} />
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Change badge                                                        */
+/* ------------------------------------------------------------------ */
+
+/** "+12%" / "−8%" against a comparison period. `good` flips the colours for costs. */
+export function DeltaBadge({ value, label, good = "up" }: { value: number | null | undefined; label: string; good?: "up" | "down" }) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  const pct = Math.round(value * 100);
+  const up = pct > 0;
+  const flat = pct === 0;
+  const tone = flat ? "text-muted" : up === (good === "up") ? "text-ok" : "text-danger";
+  return (
+    <span className={cn("tabular inline-flex items-center gap-0.5 font-mono text-[11px] font-bold", tone)} title={label}>
+      <span aria-hidden="true">{flat ? "±" : up ? "▲" : "▼"}</span>
+      <span dir="ltr">{`${up ? "+" : flat ? "" : "−"}${Math.abs(pct)}%`}</span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Heat list                                                           */
+/* ------------------------------------------------------------------ */
+
+export type HeatRow = { id: string; label: string; value: number; display: string; hint?: string };
+
+/** Ranked tiles whose fill deepens with the value: a quick "where's the money" map without a map. */
+export function HeatList({ rows, title, limit = 12 }: { rows: HeatRow[]; title: string; limit?: number }) {
+  const [all, setAll] = useState(false);
+  const top = Math.max(0, ...rows.map((row) => row.value));
+  const shown = all ? rows : rows.slice(0, limit);
+  return (
+    <div>
+      <ol aria-label={title} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+        {shown.map((row, index) => {
+          const share = top > 0 ? row.value / top : 0;
+          return (
+            <li
+              key={row.id}
+              className="relative min-w-0 overflow-hidden rounded-lg border border-line px-2.5 py-2"
+              style={{ background: `color-mix(in oklab, var(--color-accent) ${Math.round(8 + share * 52)}%, var(--color-surface))` }}
+            >
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate text-sm font-bold text-fg">
+                  <span className="me-1 font-mono text-[10px] text-fg/60">{index + 1}</span>
+                  {row.label}
+                </span>
+              </span>
+              <span className="tabular mt-0.5 flex items-baseline justify-between gap-2 font-mono text-xs">
+                <span className="font-bold text-fg">{row.display}</span>
+                {row.hint ? <span className="truncate text-fg/70">{row.hint}</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {rows.length > limit ? (
+        <button type="button" className="mt-2 min-h-9 text-xs font-bold text-accent" onClick={() => setAll((v) => !v)}>
+          {all ? "−" : `+${rows.length - limit}`}
+        </button>
+      ) : null}
+    </div>
   );
 }

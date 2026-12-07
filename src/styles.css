@@ -663,3 +663,187 @@ a,
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* v7 shell: contrast, accessibility preferences, shell chrome          */
+/* ------------------------------------------------------------------ */
+
+/* Readable accents (WCAG AA). In the light theme an accent colour that works
+   as a button fill is too light for small text on white or on its own soft
+   tint, and some fills are too dark for the near-black label on them. Text
+   uses a deeper shade of the same hue; labels on a fill use whichever of
+   black or white clears 4.5:1. Dark theme accents already pass. */
+:root:not([data-theme="dark"]) { --accent-text: #a84a09; --on-accent: #000000; --color-faint: #5b6b82; }
+:root:not([data-theme="dark"])[data-accent="orange"] { --accent-text: #b34700; --on-accent: #000000; }
+:root:not([data-theme="dark"])[data-accent="blue"] { --accent-text: #1d4ed8; --on-accent: #ffffff; }
+:root:not([data-theme="dark"])[data-accent="green"] { --accent-text: #166534; --on-accent: #ffffff; }
+:root:not([data-theme="dark"])[data-accent="violet"] { --accent-text: #6d28d9; --on-accent: #ffffff; }
+:root:not([data-theme="dark"])[data-accent="red"] { --accent-text: #b91c1c; --on-accent: #ffffff; }
+:root:not([data-theme="dark"])[data-accent="teal"] { --accent-text: #0f766e; --on-accent: #0b1320; }
+.text-accent { color: var(--accent-text, var(--color-accent)); }
+.text-ink { color: var(--on-accent, var(--color-ink)); }
+[data-sonner-toaster] [data-sonner-toast].dvs-toast [data-button] { color: var(--on-accent, var(--color-ink)); }
+
+/* Status text on its soft tint (badges, banners): a deeper shade in light. */
+:root:not([data-theme="dark"]) :is(.bg-ok-soft.text-ok, .bg-ok-soft .text-ok) { color: #047857; }
+:root:not([data-theme="dark"]) :is(.bg-danger-soft.text-danger, .bg-danger-soft .text-danger) { color: #be123c; }
+:root:not([data-theme="dark"]) :is(.bg-warn-soft.text-warn, .bg-warn-soft .text-warn) { color: #92400e; }
+
+/* High contrast (Settings → Accessibility, or the system asks for it). */
+:root[data-contrast="more"] {
+  --color-line: #8a9ab0;
+  --color-muted: #2f3d52;
+  --color-faint: #3f4d63;
+  --accent-text: #8a3c06;
+}
+:root[data-contrast="more"][data-theme="dark"] {
+  --color-line: #56709a;
+  --color-muted: #d3ddec;
+  --color-faint: #b5c3d9;
+  --accent-text: #ffb27a;
+}
+:root[data-contrast="more"] :focus-visible { outline-width: 3px; outline-color: var(--color-fg); }
+:root[data-contrast="more"] .sheet-backdrop { background: rgb(0 0 0 / 0.72); }
+:root[data-contrast="more"] :is(input, textarea, select) { border-color: var(--color-muted); }
+
+/* Bolder text for bright sun. */
+:root[data-weight="bold"] body { font-weight: 500; }
+:root[data-weight="bold"] :is(.font-medium) { font-weight: 600; }
+:root[data-weight="bold"] :is(.font-semibold) { font-weight: 700; }
+
+/* Underlined links, for people who can't rely on colour alone. */
+:root[data-links="underline"] a:not([class*="rounded"]) { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Reduce motion chosen in the app (the system setting is handled above). */
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* Focus rings that show on any background: a surface-coloured halo keeps the
+   accent outline visible on an accent button or the navy hero card. */
+.press:focus-visible,
+[role="switch"]:focus-visible,
+[role="radio"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="option"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--color-surface);
+}
+
+/* Windows high-contrast / forced colours: keep switches and rings visible. */
+@media (forced-colors: active) {
+  [role="switch"] > span { border: 1px solid CanvasText; }
+  :focus-visible { outline-color: Highlight; }
+  .skeleton { background: GrayText; }
+}
+
+/* Skeleton blocks for slower screens. */
+.skeleton-circle { border-radius: 9999px; }
+
+/* Offline / status pill that floats over the header. */
+@keyframes pill-in {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.status-pill {
+  position: fixed;
+  /* Just under the sticky header, so the header's buttons stay reachable. */
+  top: calc(env(safe-area-inset-top) + 4.5rem);
+  left: 50%;
+  transform: translate(-50%, 0);
+  z-index: 45;
+  animation: pill-in 260ms var(--ease-spring) both;
+}
+
+/* Guided tour spotlight: a hole in a dark layer around the element. */
+.tour-spot {
+  position: fixed;
+  z-index: 85;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 9999px rgb(6 12 24 / 0.62), 0 0 0 3px var(--color-accent);
+  pointer-events: none;
+  transition: top 320ms var(--ease-spring), left 320ms var(--ease-spring), width 320ms var(--ease-spring), height 320ms var(--ease-spring);
+}
+
+/* Hidden but read by screen readers. */
+.sr-only-focusable:not(:focus):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Long settings pages: a briefly highlighted section after a jump. */
+@keyframes flash-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+.flash-ring > section { animation: flash-ring 900ms ease-out 1; }
+
+@media print {
+  [data-sonner-toaster],
+  .status-pill,
+  .tour-spot {
+    display: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Documents: multi-page print polish (docs area)                       */
+/* ------------------------------------------------------------------ */
+
+@media print {
+  /* One document per page when several print together (receipt in 3 languages). */
+  #print-doc .doc-page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  /* Print type: a touch smaller, steady figures, no lonely lines. */
+  #print-doc .doc-paper {
+    font-size: 10.5pt;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    orphans: 3;
+    widows: 3;
+  }
+
+  #print-doc .doc-paper h1,
+  #print-doc .doc-paper h2,
+  #print-doc .doc-paper h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  #print-doc .doc-paper footer {
+    break-inside: avoid;
+  }
+
+  /* A table's header repeats on each page, and its last rows stay with the totals. */
+  #print-doc tfoot {
+    display: table-footer-group;
+  }
+
+  /* Links print as text, not underlined blue. */
+  #print-doc a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+
+  /* Page numbers in the bottom margin of documents. */
+  @page {
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 8pt;
+      color: #5c6575;
+    }
+  }
+}

@@ -367,7 +367,7 @@ export function dayPlan(start: string, jobs: number, avgMinutes: number, driveMi
 /* General units                                                       */
 /* ------------------------------------------------------------------ */
 
-export type UnitPair = "ft-m" | "in-cm" | "f-c" | "gal-l" | "psi-kpa" | "inwc-pa";
+export type UnitPair = "ft-m" | "in-cm" | "f-c" | "gal-l" | "psi-kpa" | "inwc-pa" | "in-mm" | "lb-kg" | "mph-kmh" | "cfm-m3h" | "sqft-m2" | "fpm-ms";
 
 export const UNIT_PAIRS: { id: UnitPair; a: string; b: string }[] = [
   { id: "ft-m", a: "ft", b: "m" },
@@ -376,6 +376,12 @@ export const UNIT_PAIRS: { id: UnitPair; a: string; b: string }[] = [
   { id: "gal-l", a: "gal", b: "L" },
   { id: "psi-kpa", a: "psi", b: "kPa" },
   { id: "inwc-pa", a: "in. w.c.", b: "Pa" },
+  { id: "in-mm", a: "in", b: "mm" },
+  { id: "lb-kg", a: "lb", b: "kg" },
+  { id: "mph-kmh", a: "mph", b: "km/h" },
+  { id: "cfm-m3h", a: "CFM", b: "m³/h" },
+  { id: "fpm-ms", a: "FPM", b: "m/s" },
+  { id: "sqft-m2", a: "sq ft", b: "m²" },
 ];
 
 /** Convert from side A to B (forward) or B to A. US gallons. */
@@ -394,6 +400,18 @@ export function convertUnit(pair: UnitPair, value: number, forward: boolean) {
       return round(forward ? v * 6.894757 : v / 6.894757, 2);
     case "inwc-pa":
       return round(forward ? v * 249.089 : v / 249.089, 3);
+    case "in-mm":
+      return round(forward ? v * 25.4 : v / 25.4, 2);
+    case "lb-kg":
+      return round(forward ? v * 0.45359237 : v / 0.45359237, 2);
+    case "mph-kmh":
+      return round(forward ? v * 1.609344 : v / 1.609344, 2);
+    case "cfm-m3h":
+      return round(forward ? v * 1.699011 : v / 1.699011, 1);
+    case "fpm-ms":
+      return round(forward ? v * 0.00508 : v / 0.00508, 3);
+    case "sqft-m2":
+      return round(forward ? v * 0.09290304 : v / 0.09290304, 3);
   }
 }
 
@@ -422,4 +440,155 @@ export function ladder(heightFt: number, toRoof: boolean) {
     angleDeg: 75.5,
     suggestedSize: size,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Duct material takeoff                                               */
+/* ------------------------------------------------------------------ */
+
+export type TakeoffInput = {
+  straightFt: number;
+  elbows90: number;
+  elbows45: number;
+  /** Length of one rigid section: 2, 3 or 5 ft. */
+  sectionFt: number;
+  /** Spare allowance for cuts, percent. */
+  wastePct: number;
+  termination: "wall" | "roof";
+  transition: boolean;
+  prices: { section: number; elbow90: number; elbow45: number; tape: number; cap: number; transition: number; clamp: number };
+};
+
+/**
+ * Parts list for a new rigid 4" run: sections (rounded up, with waste), elbows,
+ * foil tape (about one roll per 25 joints), clamps for the transition, a cap.
+ * Screws are left out on purpose: code says tape, not screws, inside the duct.
+ */
+export function ductTakeoff(input: TakeoffInput) {
+  const sectionFt = [2, 3, 5].includes(input.sectionFt) ? input.sectionFt : 5;
+  const needFt = pos(input.straightFt) * (1 + pos(input.wastePct) / 100);
+  const sections = Math.ceil(needFt / sectionFt);
+  const e90 = Math.round(pos(input.elbows90));
+  const e45 = Math.round(pos(input.elbows45));
+  const joints = sections + e90 * 2 + e45 * 2 + 1;
+  const tapeRolls = Math.max(1, Math.ceil(joints / 25));
+  const clamps = input.transition ? 2 : 0;
+  const p = input.prices;
+  const lines = [
+    { key: "section", qty: sections, unit: p.section },
+    { key: "elbow90", qty: e90, unit: p.elbow90 },
+    { key: "elbow45", qty: e45, unit: p.elbow45 },
+    { key: "transition", qty: input.transition ? 1 : 0, unit: p.transition },
+    { key: "clamp", qty: clamps, unit: p.clamp },
+    { key: "tape", qty: tapeRolls, unit: p.tape },
+    { key: "cap", qty: 1, unit: p.cap },
+  ].filter((l) => l.qty > 0);
+  const cost = round(lines.reduce((sum, l) => sum + l.qty * pos(l.unit), 0), 2);
+  return { sections, sectionFt, buyFt: sections * sectionFt, joints, tapeRolls, clamps, lines, cost, equivalentFt: round(pos(input.straightFt) + e90 * 5 + e45 * 2.5, 1) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Velocity check across duct sizes                                     */
+/* ------------------------------------------------------------------ */
+
+/** FPM for the same CFM in each common round size; lint needs ~1,000 FPM to stay airborne. */
+export function velocityBySize(cfm: number, sizes = [3, 4, 5, 6]) {
+  const q = pos(cfm);
+  return sizes.map((d) => {
+    const area = Math.PI * (d / 24) ** 2;
+    const fpm = area > 0 ? q / area : 0;
+    return { diameterIn: d, areaSqft: round(area, 4), fpm: Math.round(fpm), mph: round(fpm / 88, 1), carriesLint: fpm >= 1000 };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Job time and cost                                                    */
+/* ------------------------------------------------------------------ */
+
+export type TimeCostInput = {
+  ductFt: number;
+  elbows: number;
+  stories: number;
+  roof: boolean;
+  birdNest: boolean;
+  transitionSwap: boolean;
+  stackedOrCloset: boolean;
+  driveMin: number;
+  hourlyRate: number;
+  partsCost: number;
+  markupPct: number;
+};
+
+/**
+ * Rough on-site minutes for a cleaning, from what slows a tech down: setup,
+ * brushing per foot and per elbow, roof access by story, nests, a transition
+ * swap, a stacked unit in a closet. Cost is time at the hourly rate plus marked-up parts.
+ */
+export function jobTimeCost(input: TimeCostInput) {
+  const parts: { key: string; min: number }[] = [
+    { key: "setup", min: 20 },
+    { key: "brush", min: Math.round(pos(input.ductFt) * 0.8) },
+    { key: "elbows", min: Math.round(pos(input.elbows) * 4) },
+    { key: "roof", min: input.roof ? 15 + Math.max(0, Math.round(pos(input.stories)) - 1) * 10 : 0 },
+    { key: "nest", min: input.birdNest ? 20 : 0 },
+    { key: "transition", min: input.transitionSwap ? 15 : 0 },
+    { key: "stacked", min: input.stackedOrCloset ? 20 : 0 },
+    { key: "test", min: 10 },
+  ].filter((p) => p.min > 0);
+  const onSite = parts.reduce((s, p) => s + p.min, 0);
+  const total = onSite + pos(input.driveMin);
+  const labor = round((total / 60) * pos(input.hourlyRate), 2);
+  const partsPrice = round(pos(input.partsCost) * (1 + pos(input.markupPct) / 100), 2);
+  const price = labor + partsPrice;
+  // Book in 30-minute blocks with a little slack.
+  const slot = Math.ceil((onSite + 10) / 30) * 30;
+  return { parts, onSite, total, labor, partsPrice, price: Math.ceil(price / 5) * 5, slot };
+}
+
+/* ------------------------------------------------------------------ */
+/* Cleaning interval                                                    */
+/* ------------------------------------------------------------------ */
+
+export type IntervalInput = { loadsPerWeek: number; ductFt: number; pets: boolean; roof: boolean; flexFoil: boolean; lastReadingBand: AirBand };
+
+/**
+ * Months until the next cleaning. Starts from 12 (the NFPA / CPSC yearly
+ * advice) and shortens for heavy use, long runs, pets, roof caps (lint and
+ * nests collect at the screen), foil transitions and a poor last reading.
+ */
+export function cleaningInterval(input: IntervalInput) {
+  let months = 12;
+  const reasons: string[] = [];
+  const loads = pos(input.loadsPerWeek);
+  if (loads >= 12) {
+    months -= 4;
+    reasons.push("loads");
+  } else if (loads >= 8) {
+    months -= 2;
+    reasons.push("loads");
+  } else if (loads > 0 && loads <= 3) {
+    months += 6;
+    reasons.push("light");
+  }
+  if (pos(input.ductFt) > 25) {
+    months -= 2;
+    reasons.push("long");
+  }
+  if (input.pets) {
+    months -= 2;
+    reasons.push("pets");
+  }
+  if (input.roof) {
+    months -= 2;
+    reasons.push("roof");
+  }
+  if (input.flexFoil) {
+    months -= 1;
+    reasons.push("foil");
+  }
+  if (input.lastReadingBand === "critical" || input.lastReadingBand === "poor") {
+    months -= 2;
+    reasons.push("air");
+  }
+  return { months: Math.max(3, Math.min(18, months)), reasons };
 }

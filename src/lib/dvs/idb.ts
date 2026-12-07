@@ -26,11 +26,41 @@ function openDb(): Promise<IDBDatabase> {
           request.result.createObjectStore(STORE_NAME);
         }
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        // Another tab upgrading the database, or the browser closing the
+        // connection (Safari does this after the app sits in the background):
+        // drop the handle so the next write opens a fresh one.
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        (db as IDBDatabase & { onclose: (() => void) | null }).onclose = () => {
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        dbPromise = null;
+        reject(request.error);
+      };
+      request.onblocked = () => {
+        /* an old tab holds the database open; the open completes once it lets go */
+      };
     });
   }
   return dbPromise;
+}
+
+/** Run a write; if the connection had gone stale, reopen once and retry. */
+async function withRetry<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    dbPromise = null;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return run();
+  }
 }
 
 async function idbGet(key: string): Promise<string | null> {
@@ -69,6 +99,22 @@ let failed = false;
 
 export const STORAGE_ERROR_EVENT = "dvs-storage-error";
 
+let savedAt = 0;
+const savedListeners = new Set<(at: number) => void>();
+
+/** When the last write actually reached the disk (ms), 0 before the first one. */
+export function lastSavedAt() {
+  return savedAt;
+}
+
+/** Be told each time edits land on disk (drives the "Saved" indicator). */
+export function onSaved(listener: (at: number) => void) {
+  savedListeners.add(listener);
+  return () => {
+    savedListeners.delete(listener);
+  };
+}
+
 function reportFailure() {
   if (failed) return;
   failed = true;
@@ -86,12 +132,20 @@ export async function flushStorage(): Promise<boolean> {
   let ok = true;
   for (const [name, value] of batch) {
     try {
-      await idbSet(name, value);
+      await withRetry(() => idbSet(name, value));
     } catch {
       ok = false;
+      // Keep the edit queued so the next flush tries again instead of losing it.
+      if (!pending.has(name)) pending.set(name, value);
     }
   }
-  if (ok) failed = false;
+  if (ok) {
+    failed = false;
+    if (batch.length > 0) {
+      savedAt = Date.now();
+      for (const listener of savedListeners) listener(savedAt);
+    }
+  }
   // The warning exists to flag real data loss: user edits that could not be
   // written. An empty flush (fired on pagehide/visibilitychange) has nothing
   // at stake, and a failed read during first-load hydration is not a failure

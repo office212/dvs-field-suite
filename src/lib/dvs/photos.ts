@@ -120,3 +120,19 @@ export async function compressImage(file: File, maxEdge = 1400, quality = 0.72):
     return decodeNative(converted, maxEdge, quality);
   }
 }
+
+/**
+ * Short stable key for a stored photo (data URL), used to attach captions.
+ * Length plus the tail of the base64 is unique enough per job and survives
+ * reordering, unlike an index.
+ */
+export function photoKey(src: string): string {
+  return `${src.length}:${src.slice(-24)}`;
+}
+
+/** Rough stored size of a data URL in KB (base64 is 4/3 of the bytes). */
+export function dataUrlKb(src: string): number {
+  const comma = src.indexOf(",");
+  const body = comma >= 0 ? src.length - comma - 1 : src.length;
+  return Math.round((body * 3) / 4 / 1024);
+}
