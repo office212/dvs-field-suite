@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 
 /** True when the user asked the system for less motion. */
@@ -601,7 +602,8 @@ export function Sheet({
     }, 340);
   }
 
-  return (
+  // Portaled to <body> so no transformed ancestor can trap the fixed layer.
+  return createPortal(
     <div
       className={cn(
         "sheet-backdrop no-print fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:px-4",
@@ -659,7 +661,8 @@ export function Sheet({
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

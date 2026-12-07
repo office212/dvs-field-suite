@@ -190,23 +190,26 @@
 :root { --read: 1; }
 :root[dir="rtl"] { --read: -1; }
 
+/* Screen and step enters use the `translate` property and fill backwards
+   only: once done, nothing is left on <main> that would make it the
+   containing block for position: fixed sheets inside a screen. */
 @keyframes screen-in {
-  from { opacity: 0; transform: translate3d(calc(8px * var(--read)), 4px, 0); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; translate: calc(8px * var(--read)) 4px; }
+  to { opacity: 1; translate: none; }
 }
-.screen-in { animation: screen-in 240ms var(--ease-out-soft) both; }
+.screen-in { animation: screen-in 240ms var(--ease-out-soft) backwards; }
 
 /* Visit steps slide forwards or backwards with the step order. */
 @keyframes step-in-fwd {
-  from { opacity: 0; transform: translate3d(calc(18px * var(--read)), 0, 0); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; translate: calc(18px * var(--read)) 0; }
+  to { opacity: 1; translate: none; }
 }
 @keyframes step-in-back {
-  from { opacity: 0; transform: translate3d(calc(-18px * var(--read)), 0, 0); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; translate: calc(-18px * var(--read)) 0; }
+  to { opacity: 1; translate: none; }
 }
-.step-in-fwd { animation: step-in-fwd 260ms var(--ease-out-soft) both; }
-.step-in-back { animation: step-in-back 260ms var(--ease-out-soft) both; }
+.step-in-fwd { animation: step-in-fwd 260ms var(--ease-out-soft) backwards; }
+.step-in-back { animation: step-in-back 260ms var(--ease-out-soft) backwards; }
 
 @keyframes sheet-in {
   from { opacity: 0; transform: translateY(14px) scale(0.98); }
