@@ -174,6 +174,14 @@
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* Mixed-direction text (an English address on a Hebrew screen): let each
+   line pick its own direction from its first strong character, so
+   "850 Coney Island Ave" doesn't render as "Coney Island Ave 850". */
+[dir="rtl"] .truncate,
+[dir="rtl"] .bidi {
+  unicode-bidi: plaintext;
+}
+
 .font-he {
   font-family: "Heebo", "Barlow", ui-sans-serif, sans-serif;
 }

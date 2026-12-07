@@ -1,3 +1,6 @@
+import { cn } from "@/lib/cn";
+import { achievements } from "@/lib/dvs/achievements";
+import { Trophy } from "lucide-react";
 import { BarChart3, ClipboardCopy, Lightbulb } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
@@ -422,6 +425,38 @@ export function InsightsScreen() {
           )}
         </Section>
       </div>
+      <AchievementsSection />
     </div>
+  );
+}
+
+function AchievementsSection() {
+  const L = useTx();
+  const lang = useDvs((state) => state.settings.uiLang);
+  const archive = useDvs((state) => state.archive);
+  const list = useMemo(() => achievements(archive), [archive]);
+  const earned = list.filter((item) => item.earned).length;
+  return (
+    <Section title={L("Achievements · {n} of {m}", "הישגים · {n} מתוך {m}", { n: earned, m: list.length })}>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((item) => (
+          <div key={item.id} className={cn("flex items-center gap-3 rounded-xl border p-3", item.earned ? "border-accent bg-accent-soft" : "border-line bg-bg")}>
+            <div className={cn("grid size-11 shrink-0 place-items-center rounded-full", item.earned ? "bg-accent text-ink" : "bg-surface-3 text-faint")}>
+              <Trophy className="size-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold">{lang === "he" ? item.he : item.en}</p>
+              <p className="truncate text-xs text-muted">{lang === "he" ? item.hintHe : item.hintEn}</p>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
+                <div className={cn("h-full rounded-full", item.earned ? "bg-accent" : "bg-muted")} style={{ width: `${Math.round(item.progress * 100)}%` }} />
+              </div>
+            </div>
+            <p className="shrink-0 font-mono text-xs text-muted" dir="ltr">
+              {Math.min(item.current, item.goal).toLocaleString("en-US")}/{item.goal.toLocaleString("en-US")}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 }

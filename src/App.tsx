@@ -1,5 +1,6 @@
 import {
   Check,
+  History,
   Keyboard,
   Languages,
   Menu,
@@ -23,6 +24,8 @@ import "@/lib/dvs/demo";
 import { cn } from "@/lib/cn";
 import { AirPanel, DispatchPanel, EvidencePanel, IntakePanel, JobsOverlay, QuotePanel, WorkPanel } from "@/components/dvs/panels";
 import { SafetyChecklist } from "@/components/dvs/Checklist";
+import { Background } from "@/components/dvs/Background";
+import { ErrorBoundary } from "@/components/dvs/ErrorBoundary";
 import { CommandPalette } from "@/components/dvs/CommandPalette";
 import { ShortcutsSheet, useShortcuts } from "@/components/dvs/shortcuts";
 import { BOTTOM, DESTINATIONS, isStep, STEPS } from "@/components/dvs/nav";
@@ -82,6 +85,7 @@ function Pulse() {
   const metrics = jobMetrics(job);
   const gain = metrics.pct === null ? t(lang, "restored") : `${metrics.pct > 0 ? "+" : ""}${metrics.pct}%`;
   const minutes = clockMinutes(job.clock);
+  const [historyOpen, setHistoryOpen] = useState(false);
   return (
     <div className="no-print flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
       <div className="min-w-0 flex-1">
@@ -107,7 +111,11 @@ function Pulse() {
         {running && <span className="clock-dot" />}
         {formatDuration(minutes)}
       </button>
+      <JobHistory open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <div className="hidden items-center sm:flex">
+        <button type="button" onClick={() => setHistoryOpen(true)} className="grid size-10 place-items-center rounded-lg text-muted" title={tx(lang, "Job history", "היסטוריית עבודה")}>
+          <History className="size-4" />
+        </button>
         <button type="button" disabled={!canUndo} onClick={undo} className="grid size-10 place-items-center rounded-lg text-muted disabled:opacity-30" title={tx(lang, "Undo (Ctrl+Z)", "בטל (Ctrl+Z)")}>
           <Undo2 className="size-4" />
         </button>
@@ -120,6 +128,29 @@ function Pulse() {
         <p className="font-mono text-sm font-bold text-accent">{money(totals(job).total)}</p>
       </div>
     </div>
+  );
+}
+
+function JobHistory({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const lang = useDvs((state) => state.settings.uiLang);
+  const log = useDvs((state) => state.job.log);
+  const locale = lang === "he" ? "he-IL" : "en-US";
+  return (
+    <Sheet open={open} onClose={onClose} title={tx(lang, "Job history", "היסטוריית עבודה")}>
+      {log.length === 0 ? (
+        <p className="text-sm text-muted">{tx(lang, "Nothing yet. Clock, payment, signature and photos are recorded here automatically.", "עדיין ריק. שעון, תשלום, חתימה ותמונות נרשמים כאן אוטומטית.")}</p>
+      ) : (
+        <ol className="relative space-y-3 border-s border-line ps-4">
+          {[...log].reverse().map((entry, index) => (
+            <li key={index} className="relative">
+              <span className="absolute -start-[1.3rem] top-1.5 size-2.5 rounded-full bg-accent" />
+              <p className="text-sm font-semibold" dir="ltr">{entry.text}</p>
+              <p className="font-mono text-xs text-faint">{new Date(entry.at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Sheet>
   );
 }
 
@@ -445,7 +476,9 @@ export default function App() {
               <StepBar />
             </>
           ) : null}
-          <ScreenBody screen={screen} />
+          <ErrorBoundary resetKey={screen} lang={uiLang} onHome={() => setScreen("home")}>
+            <ScreenBody screen={screen} />
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -491,6 +524,7 @@ export default function App() {
       <MoreSheet />
       <CommandPalette />
       <ShortcutsSheet />
+      <Background />
       <ConfirmDialog />
       <Toaster position="top-center" theme={theme} richColors closeButton />
     </div>
