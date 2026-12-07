@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { flushStorage } from "@/lib/dvs/idb";
@@ -20,7 +20,6 @@ export function Preview({ preview, onDone }: { preview: PackPreview; onDone: () 
   const { pack } = preview;
 
   const groups = preview.groups.filter((g) => g.added.length + g.changed.length + g.conflicts.length + g.skipped.length > 0);
-  const quiet = preview.groups.filter((g) => !groups.includes(g));
   const picked = groups.filter((g) => choices.groups[g.key] && g.added.length + g.changed.length + g.conflicts.length > 0);
   const sameCount = preview.groups.reduce((sum, g) => sum + g.unchanged, 0);
 
@@ -151,7 +150,7 @@ export function Preview({ preview, onDone }: { preview: PackPreview; onDone: () 
         <Note tone="ok">{L("You already have everything in this pack.", "כל מה שבחבילה כבר נמצא אצלכם.")}</Note>
       )}
 
-      {sameCount || quiet.length ? (
+      {sameCount ? (
         <p className="text-xs text-faint">
           {L("{n} items are already the same on this phone.", "{n} פריטים כבר זהים בטלפון הזה.", { n: sameCount })}
         </p>
@@ -215,7 +214,7 @@ function ItemList({ lang, title, items, muted }: { lang: UiLang; title: string; 
 
 const clip = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}…` : s);
 
-function Note({ tone, children }: { tone: "warn" | "ok"; children: React.ReactNode }) {
+function Note({ tone, children }: { tone: "warn" | "ok"; children: ReactNode }) {
   return (
     <div className={cn("flex gap-2 rounded-xl px-3 py-2 text-sm", tone === "warn" ? "bg-warn-soft text-fg" : "bg-ok-soft text-fg")}>
       {tone === "warn" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" /> : <Check className="mt-0.5 size-4 shrink-0 text-ok" />}

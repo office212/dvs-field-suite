@@ -28,6 +28,8 @@ import type { Accent, CustomCatalogItem, MessageTemplate, Settings } from "@/lib
 import { Num } from "../tools/kit";
 import { askNotificationPermission, backupNow } from "../Background";
 import { Badge, Btn, controlClass, Field, Section, Segment, Sheet, Toggle } from "../ui";
+import { CrewSection } from "../sync/CrewSection";
+import { SyncSheet } from "../sync/SyncSheet";
 
 export const APP_VERSION = "5.0";
 const REPO_URL = "https://github.com/office212/dvs-field-suite";
@@ -36,7 +38,7 @@ const REPO_URL = "https://github.com/office212/dvs-field-suite";
 /* Jump-to-section, reachable from the command palette                  */
 /* ------------------------------------------------------------------ */
 
-type SectionId = "business" | "appearance" | "work" | "safety" | "pricebook" | "templates" | "data" | "about";
+type SectionId = "business" | "appearance" | "work" | "safety" | "pricebook" | "templates" | "crew" | "data" | "about";
 
 const useSettingsUi = create<{ target: SectionId | null; setTarget: (target: SectionId | null) => void }>((set) => ({
   target: null,
@@ -176,6 +178,7 @@ export function SettingsOverlay() {
     { id: "safety", label: L("Safety", "בטיחות") },
     { id: "pricebook", label: L("Price book", "מחירון") },
     { id: "templates", label: L("Messages", "הודעות") },
+    { id: "crew", label: L("Crew", "צוות") },
     { id: "data", label: L("Data", "נתונים") },
     { id: "about", label: L("About", "אודות") },
   ];
@@ -214,9 +217,13 @@ export function SettingsOverlay() {
         <SafetySection />
         <PriceBookSection />
         <TemplatesSection />
+        <Block id="crew">
+          <CrewSection />
+        </Block>
         <DataSection />
         <AboutSection />
       </div>
+      <SyncSheet />
     </div>
   );
 }
