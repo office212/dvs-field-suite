@@ -698,7 +698,8 @@ export type CampaignResult = { jobIds: string[]; revenue: number; replied: numbe
 
 /**
  * Jobs saved after a recipient was messaged (within the window) whose client
- * matches that recipient, by clientKey or phone digits. Estimates don't count.
+ * matches that recipient, by clientKey or phone digits. Estimates don't count;
+ * only the first booking per person is credited.
  */
 export function attribute(campaign: Campaign, jobs: Job[]): CampaignResult {
   const sent = campaign.recipients.filter((r) => r.sentAt);
@@ -713,7 +714,10 @@ export function attribute(campaign: Campaign, jobs: Job[]): CampaignResult {
   const people = new Set<string>();
   let revenue = 0;
   const windowMs = ATTRIBUTION_DAYS * 86_400_000;
-  for (const job of jobs) {
+  // First booking per person only: a client who books twice in the window
+  // was won back once, and the second visit is just a client.
+  const ordered = [...jobs].sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+  for (const job of ordered) {
     if (job.payStatus === "estimate") continue;
     const key = clientKey(job);
     const digits = last10(job.clientPhone);
@@ -722,8 +726,10 @@ export function attribute(campaign: Campaign, jobs: Job[]): CampaignResult {
     const t = Date.parse(job.createdAt);
     const s = Date.parse(sentAt);
     if (!Number.isFinite(t) || t < s || t - s > windowMs) continue;
+    const who = digits || key;
+    if (people.has(who)) continue;
     jobIds.push(job.id);
-    people.add(digits || key);
+    people.add(who);
     revenue += totals(job).total;
   }
   return { jobIds, revenue: Math.round(revenue * 100) / 100, replied: people.size };

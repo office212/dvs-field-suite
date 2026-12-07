@@ -1,5 +1,6 @@
 import { addMonthsISO, isoFromDate, todayISO } from "./calc";
 import { registerCommands } from "./commands";
+import { demoCampaigns } from "./campaigns";
 import { demoInspection } from "./inspection";
 import { markAccepted, markDeclined, markSent, newProposal, type ProposalKind } from "./proposals";
 import { freshJob, useDvs } from "./store";
@@ -149,7 +150,9 @@ export function buildDemo() {
   jobs.sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
   // A couple of recent visits with a full code inspection, so the report and certificate block have data.
   for (const entry of jobs.filter((item) => item.job.hazards.length >= 2 && item.job.payStatus !== "estimate").slice(0, 2)) {
-    entry.job = { ...entry.job, inspection: demoInspection(entry.savedAt) };
+    const inspection = demoInspection(entry.savedAt);
+    // Keep the visit's own measurements in step with what the inspection found.
+    entry.job = { ...entry.job, inspection, ductFeet: inspection.run.straightFt, elbows90: inspection.run.elbows90, elbows45: inspection.run.elbows45 };
   }
 
   const today = todayISO();
@@ -269,6 +272,7 @@ export function loadDemoBusiness() {
     appointments: [...demo.appointments, ...fresh.appointments],
     expenses: [...demo.expenses, ...fresh.expenses],
     proposals: [...demoProposals(fresh.proposals), ...fresh.proposals],
+    campaigns: [...demoCampaigns(demo.jobs, fresh.settings), ...fresh.campaigns],
   });
   return { jobs: demo.jobs.length, appointments: demo.appointments.length, expenses: demo.expenses.length, lang: s.settings.uiLang };
 }
@@ -280,6 +284,7 @@ export function removeDemoBusiness() {
     appointments: s.appointments.filter((item) => !item.id.startsWith("demo-")),
     expenses: s.expenses.filter((item) => !item.id.startsWith("demo-")),
     proposals: s.proposals.filter((item) => !item.id.startsWith("demo-")),
+    campaigns: s.campaigns.filter((item) => !item.id.startsWith("demo-")),
   });
 }
 

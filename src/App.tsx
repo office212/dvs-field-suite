@@ -441,12 +441,14 @@ export default function App() {
           <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5">
             <LogoMark className="h-10 w-auto shrink-0 lg:hidden" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-base leading-tight font-extrabold tracking-tight lg:hidden">
-                {(businessName || "Dryer Vent Services").toUpperCase()}
+              {/* Wide phones and tablets have room for the name; narrow phones let the mark speak. */}
+              <p className="truncate text-[15px] leading-tight font-extrabold tracking-tight text-navy max-[419px]:hidden lg:hidden">
+                {businessName || "Dryer Vent Services"}
               </p>
+              <p className="truncate text-[11px] font-bold tracking-widest text-muted uppercase min-[420px]:hidden">{t(uiLang, "kicker")}</p>
               <p className="truncate text-xs text-muted">
-                <span className="lg:hidden">{t(uiLang, "kicker")} · </span>
-                <span className="font-mono">{jobId}</span>
+                <span className="max-[419px]:hidden lg:hidden">{t(uiLang, "kicker")} · </span>
+                <span className="font-mono max-[419px]:text-sm max-[419px]:font-bold max-[419px]:text-fg">{jobId}</span>
               </p>
             </div>
             <button

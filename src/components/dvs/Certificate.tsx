@@ -211,10 +211,10 @@ export function Certificate({
           <p className="mt-2 text-paper-muted">{t(lang, "thanks")}</p>
           {settings.reviewLink.trim() ? (
             <div className="mt-2 flex items-center justify-end gap-3">
-              <p className="text-xs break-all text-paper-muted">
+              <p className="min-w-0 text-xs text-paper-muted">
                 {t(lang, "reviewAsk")}
                 <br />
-                <span className="font-semibold text-paper-ink">{settings.reviewLink.trim()}</span>
+                <span className="font-semibold break-all text-paper-ink" dir="ltr">{settings.reviewLink.trim()}</span>
               </p>
               <QrCode text={settings.reviewLink.trim()} size={76} className="shrink-0 rounded-md border border-paper-line" />
             </div>

@@ -84,21 +84,27 @@ function QueueBody({ campaign, onClose }: { campaign: Campaign; onClose: () => v
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // The palette or another overlay owns the keyboard while it is open.
+      if (useDvs.getState().overlay) return;
       if (event.key === "Enter") {
         event.preventDefault();
+        event.stopPropagation();
         if (index < 0) return;
         openApp();
         sent();
       } else if (event.key === "s" || event.key === "S") {
         event.preventDefault();
+        event.stopPropagation();
         skip();
       } else if (event.key === "Backspace") {
         event.preventDefault();
+        event.stopPropagation();
         back();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture phase, so the app-wide single-key shortcuts don't also fire.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [index, openApp, sent, skip, back]);
 
   const contact = current ? (campaign.channel === "email" ? current.email : current.phone) : "";

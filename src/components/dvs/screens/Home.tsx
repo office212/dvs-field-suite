@@ -315,10 +315,10 @@ function NextUp({ appt, now }: { appt: Appointment; now: Date }) {
   const startsIn = minutesOfDay(appt.time) - nowMinutes(now);
   const countdown =
     startsIn > 0
-      ? L("in {time}", "בעוד {time}", { time: formatDuration(startsIn) })
+      ? L("in {time}", "בעוד {time}", { time: formatDuration(startsIn, lang) })
       : startsIn > -10
         ? L("now", "עכשיו")
-        : L("started {time} ago", "התחיל לפני {time}", { time: formatDuration(-startsIn) });
+        : L("started {time} ago", "התחיל לפני {time}", { time: formatDuration(-startsIn, lang) });
   return (
     <section className="rounded-xl border-2 border-accent bg-surface p-4" aria-label={L("Next up", "הבא בתור")}>
       <div className="flex items-start justify-between gap-3">

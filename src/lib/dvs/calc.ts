@@ -209,10 +209,11 @@ export function isClockRunning(spans: { end: string | null }[]) {
   return spans.some((span) => span.end === null);
 }
 
-export function formatDuration(minutes: number) {
+export function formatDuration(minutes: number, lang: "en" | "he" = "en") {
   const m = Math.max(0, Math.round(minutes));
   const h = Math.floor(m / 60);
   const r = m % 60;
+  if (lang === "he") return h > 0 ? `${h}:${String(r).padStart(2, "0")} ש׳` : `${r} דק׳`;
   return h > 0 ? `${h}h ${String(r).padStart(2, "0")}m` : `${r}m`;
 }
 

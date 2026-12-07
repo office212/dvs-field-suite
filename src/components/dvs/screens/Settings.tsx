@@ -32,7 +32,7 @@ import { Badge, Btn, controlClass, Field, Section, Segment, Sheet, Toggle } from
 import { CrewSection } from "../sync/CrewSection";
 import { SyncSheet } from "../sync/SyncSheet";
 
-export const APP_VERSION = "5.0";
+export const APP_VERSION = "6.0";
 const REPO_URL = "https://github.com/office212/dvs-field-suite";
 
 /* ------------------------------------------------------------------ */
