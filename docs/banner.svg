@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="DVS Field Suite">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1320"/>
+      <stop offset="1" stop-color="#152238"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e11d48"/>
+      <stop offset=".55" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#10b981"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".045"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="400" rx="22" fill="url(#bg)"/>
+  <rect width="1280" height="400" rx="22" fill="url(#grid)"/>
+
+  <!-- airflow streaks -->
+  <g stroke="#ff6b00" stroke-linecap="round" fill="none" opacity=".9">
+    <path d="M70 300 C 260 300, 330 250, 520 250" stroke-width="3" stroke-opacity=".55"/>
+    <path d="M70 322 C 280 322, 360 280, 560 280" stroke-width="2" stroke-opacity=".35"/>
+    <path d="M70 278 C 240 278, 300 222, 480 222" stroke-width="2" stroke-opacity=".25"/>
+  </g>
+
+  <!-- gauge -->
+  <g transform="translate(1000 250)">
+    <path d="M -150 0 A 150 150 0 0 1 150 0" fill="none" stroke="#22314d" stroke-width="26" stroke-linecap="round"/>
+    <path d="M -150 0 A 150 150 0 0 1 150 0" fill="none" stroke="url(#arc)" stroke-width="26" stroke-linecap="round" stroke-dasharray="471" stroke-dashoffset="70"/>
+    <g stroke="#93a0b8" stroke-width="3">
+      <line x1="-118" y1="0" x2="-100" y2="0"/>
+      <line x1="-83" y1="-83" x2="-71" y2="-71"/>
+      <line x1="0" y1="-118" x2="0" y2="-100"/>
+      <line x1="83" y1="-83" x2="71" y2="-71"/>
+      <line x1="118" y1="0" x2="100" y2="0"/>
+    </g>
+    <line x1="0" y1="0" x2="96" y2="-88" stroke="#f4f7fb" stroke-width="6" stroke-linecap="round"/>
+    <circle r="13" fill="#f4f7fb"/>
+    <text y="62" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="40" font-weight="700" fill="#34d399">+300%</text>
+    <text y="90" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="15" letter-spacing="3" fill="#93a0b8">AIRFLOW RECOVERY</text>
+  </g>
+
+  <text x="70" y="120" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#ff6b00">DRYER VENT SERVICES · NY / NJ</text>
+  <text x="66" y="198" font-family="Helvetica, Arial, sans-serif" font-size="76" font-weight="800" fill="#f4f7fb" letter-spacing="-1.5">DVS Field Suite</text>
+  <text x="70" y="240" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="20" fill="#93a0b8">the whole business in one offline app — van, ladder, roof, office</text>
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="15" fill="#f4f7fb">
+    <rect x="70" y="345" width="92" height="30" rx="6" fill="#ffffff" fill-opacity=".08"/>
+    <text x="116" y="365" text-anchor="middle">offline</text>
+    <rect x="172" y="345" width="118" height="30" rx="6" fill="#ffffff" fill-opacity=".08"/>
+    <text x="231" y="365" text-anchor="middle">no backend</text>
+    <rect x="300" y="345" width="78" height="30" rx="6" fill="#ffffff" fill-opacity=".08"/>
+    <text x="339" y="365" text-anchor="middle">EN·HE</text>
+    <rect x="388" y="345" width="54" height="30" rx="6" fill="#ff6b00"/>
+    <text x="415" y="365" text-anchor="middle" fill="#0b1320" font-weight="700">⌘K</text>
+  </g>
+</svg>

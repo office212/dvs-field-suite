@@ -1,6 +1,13 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   Camera,
   Check,
+  Crosshair,
+  History,
+  MapPin,
+  Navigation,
+  Phone,
   Copy,
   Download,
   Gauge,
@@ -17,13 +24,17 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import {
   ductLimit,
   LINT_CARRY_FPM,
   clampReading,
+  clientKey,
+  digitsPhone,
+  formatISODate,
+  traverseAverage,
   money,
   pricedLines,
   readiness,
@@ -33,7 +44,8 @@ import {
 import {
   ACTIONS,
   AREAS,
-  CATALOG,
+  catalogItem,
+  catalogVisible,
   DRYERS,
   HAZARDS,
   TERMINATIONS,
@@ -44,7 +56,12 @@ import { compressImage } from "@/lib/dvs/photos";
 import { buildFollowUp, buildHcpNote, buildReport, jobMetrics, narrative } from "@/lib/dvs/report";
 import { copyText, shareText, smsUrl, whatsappUrl } from "@/lib/dvs/share";
 import { exportBackup, importBackup, pendingSuggestions, useDvs } from "@/lib/dvs/store";
-import { MAX_PHOTOS_PER_SIDE, type PayMethod, type PayStatus, type ReportLang, type Unit } from "@/lib/dvs/types";
+import { MAX_PHOTOS_PER_SIDE, type Job, type JobStage, type PayMethod, type PayStatus, type ReportLang, type Unit } from "@/lib/dvs/types";
+import { latestJobs } from "@/lib/dvs/book";
+import { useTx } from "@/lib/dvs/tx";
+import { fillTemplate, jobVars } from "@/lib/dvs/templates";
+import { download, jobsCsv } from "@/lib/dvs/exporters";
+import { DictateButton, Lightbox, QrCode, TagEditor } from "./extras";
 import { Certificate } from "./Certificate";
 import { SignaturePad } from "./SignaturePad";
 import { Chip, controlClass, Field, Section, Segment, SelectField, Stepper, WhatsAppIcon } from "./ui";
@@ -59,6 +76,16 @@ export function IntakePanel() {
   const patch = useDvs((state) => state.patch);
   const setTermination = useDvs((state) => state.setTermination);
   const loadSample = useDvs((state) => state.loadSample);
+  const archive = useDvs((state) => state.archive);
+  const knownClients = useMemo(() => {
+    const seen = new Set<string>();
+    return latestJobs(archive).filter((item) => {
+      const name = item.clientName.trim();
+      if (!name || seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    });
+  }, [archive]);
 
   return (
     <Section
@@ -86,9 +113,24 @@ export function IntakePanel() {
             className={controlClass}
             autoComplete="name"
             placeholder={t(lang, "placeholderName")}
+            list="dvs-known-clients"
             value={job.clientName}
-            onChange={(event) => patch({ clientName: event.target.value })}
+            onChange={(event) => {
+              const name = event.target.value;
+              const known = knownClients.find((item) => item.clientName === name);
+              // Picking a known client from the list fills the contact details once.
+              if (known && !job.clientPhone.trim() && !job.clientAddress.trim()) {
+                patch({ clientName: name, clientPhone: known.clientPhone, clientAddress: known.clientAddress });
+              } else patch({ clientName: name });
+            }}
           />
+          <datalist id="dvs-known-clients">
+            {knownClients.map((item) => (
+              <option key={item.id} value={item.clientName}>
+                {item.clientAddress}
+              </option>
+            ))}
+          </datalist>
         </Field>
         <Field label={t(lang, "phone")}>
           <input
@@ -151,6 +193,9 @@ export function IntakePanel() {
           ))}
         </SelectField>
         <div className="sm:col-span-2">
+          <div className="mb-1 flex justify-end">
+            <DictateButton onText={(text) => patch({ notes: `${useDvs.getState().job.notes.trim()} ${text}`.trim() })} />
+          </div>
           <Field label={t(lang, "notes")}>
             <textarea
               rows={3}
@@ -162,7 +207,155 @@ export function IntakePanel() {
           </Field>
         </div>
       </div>
+      <IntakeExtras />
     </Section>
+  );
+}
+
+const STAGES: { id: JobStage; en: string; he: string }[] = [
+  { id: "lead", en: "Lead", he: "פנייה" },
+  { id: "scheduled", en: "Scheduled", he: "מתוזמן" },
+  { id: "onsite", en: "On site", he: "בשטח" },
+  { id: "done", en: "Done", he: "בוצע" },
+  { id: "closed", en: "Closed", he: "סגור" },
+];
+
+const COMMON_TAGS = ["vip", "landlord", "repeat", "referral", "commercial", "pets", "parking", "upsell"];
+
+/** Same client seen before? Show their history and offer to reuse the system details. */
+function useReturning(job: Job) {
+  const archive = useDvs((state) => state.archive);
+  return useMemo(() => {
+    const key = clientKey(job);
+    if (!key) return [];
+    return latestJobs(archive)
+      .filter((item) => item.id !== job.id && clientKey(item) === key)
+      .sort((a, b) => (a.serviceDate < b.serviceDate ? 1 : -1));
+  }, [archive, job]);
+}
+
+function IntakeExtras() {
+  const L = useTx();
+  const lang = useLang();
+  const job = useDvs((state) => state.job);
+  const patch = useDvs((state) => state.patch);
+  const setStage = useDvs((state) => state.setStage);
+  const toggleTag = useDvs((state) => state.toggleTag);
+  const archive = useDvs((state) => state.archive);
+  const previous = useReturning(job);
+  const last = previous[0];
+  const tagPool = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of archive) for (const tag of entry.job.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    const used = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+    return [...new Set([...used, ...COMMON_TAGS])];
+  }, [archive]);
+  const phone = job.clientPhone.trim();
+  const address = job.clientAddress.trim();
+  const link = "flex h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-sm font-semibold";
+
+  function pinGps() {
+    if (!navigator.geolocation) return void toast.error(L("No GPS on this device", "אין GPS במכשיר"));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        patch({ gps: { lat: Math.round(pos.coords.latitude * 1e6) / 1e6, lng: Math.round(pos.coords.longitude * 1e6) / 1e6 } });
+        toast.success(L("Location pinned to this job", "המיקום נשמר לעבודה"));
+      },
+      () => toast.error(L("Location unavailable", "המיקום לא זמין")),
+      { enableHighAccuracy: true, timeout: 12000 },
+    );
+  }
+
+  return (
+    <div className="mt-4 space-y-4 border-t border-line pt-4">
+      {last ? (
+        <div className="rounded-xl border border-accent bg-accent-soft p-3">
+          <div className="flex items-start gap-3">
+            <History className="mt-0.5 size-5 shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">
+                {L("Returning client · {n} earlier visits", "לקוח חוזר · {n} ביקורים קודמים", { n: previous.length })}
+              </p>
+              <p className="text-xs text-muted">
+                {L("Last visit", "ביקור אחרון")}: {formatISODate(last.serviceDate, lang === "he" ? "he-IL" : "en-US")} · {last.id} ·{" "}
+                {Math.round(jobMetrics(last).afterCfm)} CFM · {money(totals(last).total)}
+              </p>
+              {last.notes.trim() ? <p className="mt-1 line-clamp-2 text-xs text-fg">“{last.notes.trim()}”</p> : null}
+            </div>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="h-9 rounded-lg bg-accent px-3 text-xs font-bold text-ink"
+              onClick={() => {
+                patch({
+                  termination: last.termination,
+                  dryer: last.dryer,
+                  ductFeet: last.ductFeet,
+                  elbows90: last.elbows90,
+                  elbows45: last.elbows45,
+                  limitFt: last.limitFt,
+                  clientName: job.clientName || last.clientName,
+                  clientPhone: job.clientPhone || last.clientPhone,
+                  clientAddress: job.clientAddress || last.clientAddress,
+                  tags: [...new Set([...job.tags, ...last.tags, "repeat"])],
+                });
+                toast.success(L("Filled from the last visit", "מולא מהביקור הקודם"));
+              }}
+            >
+              {L("Reuse system details", "השתמש בפרטי המערכת")}
+            </button>
+            {last.airAfter > 0 ? (
+              <span className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs text-muted">
+                {L("Last before → after", "פעם קודמת לפני ← אחרי")}: {last.airBefore} → {last.airAfter} {last.unit}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <a className={cn(link, !phone && "pointer-events-none opacity-40")} href={phone ? `tel:${digitsPhone(phone)}` : undefined}>
+          <Phone className="size-4" /> {t(lang, "call")}
+        </a>
+        <a className={cn(link, !phone && "pointer-events-none opacity-40")} href={phone ? whatsappUrl(phone, "") : undefined} target="_blank" rel="noreferrer">
+          <WhatsAppIcon className="size-4" /> {t(lang, "whatsapp")}
+        </a>
+        <a
+          className={cn(link, !address && "pointer-events-none opacity-40")}
+          href={address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : undefined}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Navigation className="size-4" /> {L("Maps", "מפות")}
+        </a>
+        <a
+          className={cn(link, !address && "pointer-events-none opacity-40")}
+          href={address ? `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes` : undefined}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MapPin className="size-4" /> Waze
+        </a>
+        <button type="button" className={cn(link, "col-span-2 sm:col-span-1", job.gps && "border-ok text-ok")} onClick={pinGps}>
+          <Crosshair className="size-4" /> {job.gps ? L("GPS pinned", "GPS נשמר") : L("Pin GPS", "שמור GPS")}
+        </button>
+      </div>
+      {job.gps ? (
+        <p className="-mt-2 font-mono text-xs text-faint" dir="ltr">
+          {job.gps.lat}, {job.gps.lng}
+        </p>
+      ) : null}
+
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-muted">{L("Pipeline stage", "שלב בתהליך")}</p>
+        <Segment value={job.stage} onChange={setStage} options={STAGES.map((stage) => ({ id: stage.id, label: lang === "he" ? stage.he : stage.en }))} />
+      </div>
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-muted">{L("Tags", "תגיות")}</p>
+        <TagEditor tags={job.tags} onToggle={toggleTag} suggestions={tagPool} />
+      </div>
+    </div>
   );
 }
 
@@ -205,6 +398,8 @@ export function AirPanel() {
           onBump={(dir) => bumpReading("airAfter", dir)}
         />
       </div>
+
+      <TraverseBlock />
 
       <AirGauge pct={metrics.pct} afterCfm={metrics.afterCfm} label={t(lang, "recovery")} restored={t(lang, "restored")} />
 
@@ -283,6 +478,79 @@ export function AirPanel() {
         <p className="mt-2 text-xs text-faint">{t(lang, "codeNote")}</p>
       </div>
     </Section>
+  );
+}
+
+/** Extra after-cleaning points (center, edges, second hole…) and their average. */
+function TraverseBlock() {
+  const L = useTx();
+  const job = useDvs((state) => state.job);
+  const addTraverse = useDvs((state) => state.addTraverse);
+  const removeTraverse = useDvs((state) => state.removeTraverse);
+  const setReading = useDvs((state) => state.setReading);
+  const [draft, setDraft] = useState("");
+  const avg = traverseAverage(job);
+  const points = [job.airAfter, ...job.traverse].filter((n) => n > 0);
+  const spread = points.length > 1 ? Math.max(...points) - Math.min(...points) : 0;
+  return (
+    <div className="mt-3 rounded-lg border border-line bg-bg p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">{L("Extra after readings", "קריאות נוספות אחרי")}</p>
+        {job.traverse.length ? (
+          <p className="font-mono text-xs text-muted" dir="ltr">
+            avg {avg} {job.unit} · spread {Math.round(spread * 10) / 10}
+          </p>
+        ) : (
+          <p className="text-xs text-faint">{L("Optional: average several points", "לא חובה: ממוצע של כמה נקודות")}</p>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5" dir="ltr">
+        {job.traverse.map((value, index) => (
+          <button
+            key={index}
+            type="button"
+            onClick={() => removeTraverse(index)}
+            className="inline-flex h-9 items-center gap-1 rounded-md border border-line bg-surface px-2 font-mono text-sm"
+            title={L("Remove", "הסר")}
+          >
+            {value}
+            <X className="size-3 text-faint" />
+          </button>
+        ))}
+        <form
+          className="flex gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            addTraverse(Number(draft));
+            setDraft("");
+          }}
+        >
+          <input
+            inputMode="decimal"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={job.unit}
+            className="h-9 w-20 rounded-md border border-line bg-surface px-2 text-center font-mono text-sm"
+          />
+          <button type="submit" className="h-9 rounded-md bg-surface-3 px-3 text-sm font-bold">
+            +
+          </button>
+        </form>
+        {job.traverse.length ? (
+          <button
+            type="button"
+            className="h-9 rounded-md border border-accent px-3 text-xs font-bold text-accent"
+            onClick={() => {
+              setReading("airAfter", avg);
+              useDvs.getState().patch({ traverse: [] });
+              toast.success(L("After reading set to the average", "קריאת אחרי עודכנה לממוצע"));
+            }}
+          >
+            {L("Use average", "השתמש בממוצע")}
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -386,7 +654,7 @@ export function WorkPanel() {
       {suggestions.length > 0 ? (
         <div className="mt-4 space-y-2">
           {suggestions.map((id) => {
-            const item = byId(CATALOG, id);
+            const item = catalogItem(id);
             if (!item) return null;
             return (
               <button
@@ -407,7 +675,25 @@ export function WorkPanel() {
           })}
         </div>
       ) : null}
-      <h3 className="mt-5 mb-2 text-sm font-semibold text-ok">{t(lang, "actions")}</h3>
+      <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ok">{t(lang, "actions")}</h3>
+        <div className="flex flex-wrap gap-1.5">
+          {WORK_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="h-9 rounded-lg border border-line bg-surface-2 px-2.5 text-xs font-bold"
+              onClick={() => {
+                const current = useDvs.getState().job.actions;
+                const add = preset.actions.filter((id) => !current.includes(id));
+                useDvs.getState().patch({ actions: [...current, ...add] });
+              }}
+            >
+              + {lang === "he" ? preset.he : preset.en}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="flex flex-wrap gap-2">
         {ACTIONS.map((action) => (
           <Chip key={action.id} tone="ok" on={job.actions.includes(action.id)} onClick={() => toggleAction(action.id)}>
@@ -418,6 +704,14 @@ export function WorkPanel() {
     </Section>
   );
 }
+
+/** One-tap bundles of the usual work, so a standard visit is three taps, not eight. */
+const WORK_PRESETS = [
+  { id: "std", en: "Standard clean", he: "ניקוי רגיל", actions: ["a1", "a2", "a5"] },
+  { id: "full", en: "Full restore", he: "שיקום מלא", actions: ["a1", "a2", "a3", "a4", "a5", "a6"] },
+  { id: "exterior", en: "Exterior only", he: "חוץ בלבד", actions: ["a6", "a8"] },
+  { id: "gas", en: "Gas safety", he: "בטיחות גז", actions: ["a7"] },
+];
 
 export function QuotePanel() {
   const lang = useLang();
@@ -437,6 +731,7 @@ export function QuotePanel() {
   const sum = totals(job);
   const pays: PayStatus[] = ["paid", "due", "estimate"];
   const methods: PayMethod[] = ["zelle", "cash", "card", "check", "invoice", "other"];
+  const tipLabel = lang === "he" ? "טיפ" : "Tip";
 
   return (
     <Section title={t(lang, "pricing")}>
@@ -455,13 +750,13 @@ export function QuotePanel() {
       </label>
       <p className="mb-2 text-xs font-bold tracking-widest text-faint uppercase">{t(lang, "catalog")}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        {CATALOG.filter((item) => item.group === "clean").map((item) => (
+        {catalogVisible().filter((item) => item.group === "clean").map((item) => (
           <CatalogButton key={item.id} name={item.name[lang]} price={job.priceOverrides[item.id] ?? item.price} on={job.catalogOn.includes(item.id)} onClick={() => toggleCatalog(item.id)} />
         ))}
       </div>
       <p className="mt-4 mb-2 text-xs font-bold tracking-widest text-faint uppercase">{t(lang, "addons")}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        {CATALOG.filter((item) => item.group === "addon").map((item) => (
+        {catalogVisible().filter((item) => item.group === "addon").map((item) => (
           <CatalogButton key={item.id} name={item.name[lang]} price={job.priceOverrides[item.id] ?? item.price} on={job.catalogOn.includes(item.id)} onClick={() => toggleCatalog(item.id)} />
         ))}
       </div>
@@ -569,6 +864,29 @@ export function QuotePanel() {
             value={job.deposit}
             onChange={(event) => patch({ deposit: Math.max(0, Number(event.target.value) || 0) })}
           />
+          <p className="mb-1.5 mt-3 text-sm font-medium text-muted">{tipLabel}</p>
+          <div className="flex gap-2">
+            {[0, 10, 20].map((amount) => (
+              <button
+                key={amount}
+                type="button"
+                className={cn(
+                  "min-h-11 w-16 rounded-lg border text-sm font-semibold",
+                  job.tip === amount ? "border-accent bg-accent text-ink" : "border-line bg-surface-2 text-fg",
+                )}
+                onClick={() => patch({ tip: amount })}
+              >
+                {money(amount).replace(".00", "")}
+              </button>
+            ))}
+            <input
+              dir="ltr"
+              inputMode="decimal"
+              className={cn(controlClass, "min-w-0 flex-1 font-mono")}
+              value={job.tip}
+              onChange={(event) => patch({ tip: Math.max(0, Number(event.target.value) || 0) })}
+            />
+          </div>
         </div>
         <div className="rounded-xl border border-accent bg-accent-soft p-4 text-end">
           <p className="text-xs font-bold tracking-widest text-muted uppercase">{t(lang, "subtotal")}</p>
@@ -581,6 +899,12 @@ export function QuotePanel() {
           ) : null}
           <p className="mt-2 text-xs font-bold tracking-widest text-muted uppercase">{t(lang, "total")}</p>
           <p className="font-mono text-3xl font-bold text-accent">{money(sum.total)}</p>
+          {sum.tip > 0 ? (
+            <>
+              <p className="mt-2 text-xs font-bold tracking-widest text-muted uppercase">{tipLabel}</p>
+              <p className="font-mono text-sm text-muted">{money(sum.tip)}</p>
+            </>
+          ) : null}
           {sum.deposit > 0 ? (
             <>
               <p className="mt-2 text-xs font-bold tracking-widest text-muted uppercase">{t(lang, "balance")}</p>
@@ -634,6 +958,8 @@ export function EvidencePanel() {
   const addPhotos = useDvs((state) => state.addPhotos);
   const removePhoto = useDvs((state) => state.removePhoto);
   const setSignature = useDvs((state) => state.setSignature);
+  const movePhoto = useDvs((state) => state.movePhoto);
+  const [viewer, setViewer] = useState<{ side: "photoBefore" | "photoAfter"; index: number } | null>(null);
 
   type VentKey = "photoBefore" | "photoAfter";
   type MeterKey = "meterBefore" | "meterAfter";
@@ -684,6 +1010,8 @@ export function EvidencePanel() {
           photos={job.photoBefore}
           onFiles={(files) => void onFiles(files, "photoBefore")}
           onRemove={(index) => removePhoto("photoBefore", index)}
+          onOpen={(index) => setViewer({ side: "photoBefore", index })}
+          onMove={(index, dir) => movePhoto("photoBefore", index, dir)}
           addLabel={t(lang, "addPhoto")}
           countLabel={t(lang, "photoCount", { count: job.photoBefore.length, max: MAX_PHOTOS_PER_SIDE })}
           clearLabel={t(lang, "remove")}
@@ -694,6 +1022,8 @@ export function EvidencePanel() {
           photos={job.photoAfter}
           onFiles={(files) => void onFiles(files, "photoAfter")}
           onRemove={(index) => removePhoto("photoAfter", index)}
+          onOpen={(index) => setViewer({ side: "photoAfter", index })}
+          onMove={(index, dir) => movePhoto("photoAfter", index, dir)}
           addLabel={t(lang, "addPhoto")}
           countLabel={t(lang, "photoCount", { count: job.photoAfter.length, max: MAX_PHOTOS_PER_SIDE })}
           clearLabel={t(lang, "remove")}
@@ -733,6 +1063,12 @@ export function EvidencePanel() {
       <div className="mt-2">
         <SignaturePad value={job.signature} onChange={setSignature} />
       </div>
+      <Lightbox
+        photos={viewer ? job[viewer.side] : []}
+        index={viewer?.index ?? null}
+        onClose={() => setViewer(null)}
+        onIndex={(index) => setViewer((v) => (v ? { ...v, index } : v))}
+      />
     </Section>
   );
 }
@@ -743,6 +1079,8 @@ function PhotoGallery({
   photos,
   onFiles,
   onRemove,
+  onOpen,
+  onMove,
   addLabel,
   countLabel,
   clearLabel,
@@ -752,6 +1090,8 @@ function PhotoGallery({
   photos: string[];
   onFiles: (files: FileList | null) => void;
   onRemove: (index: number) => void;
+  onOpen: (index: number) => void;
+  onMove: (index: number, dir: -1 | 1) => void;
   addLabel: string;
   countLabel: string;
   clearLabel: string;
@@ -765,8 +1105,20 @@ function PhotoGallery({
       <p className="mb-2 text-xs text-faint">{hint}</p>
       <div className="grid grid-cols-2 gap-2">
         {photos.map((src, index) => (
-          <div key={index} className="relative">
-            <img src={src} alt="" className="aspect-square w-full rounded-lg border border-line object-cover" />
+          <div key={index} className="group relative">
+            <button type="button" className="block w-full" onClick={() => onOpen(index)} aria-label={`${label} ${index + 1}`}>
+              <img src={src} alt="" className="aspect-square w-full rounded-lg border border-line object-cover" />
+            </button>
+            {photos.length > 1 ? (
+              <div dir="ltr" className="absolute start-1 bottom-1 flex gap-1">
+                <button type="button" disabled={index === 0} onClick={() => onMove(index, -1)} className="grid size-7 place-items-center rounded-md bg-ink/80 text-paper disabled:opacity-30" aria-label="Move left">
+                  <ArrowLeft className="size-3.5" />
+                </button>
+                <button type="button" disabled={index === photos.length - 1} onClick={() => onMove(index, 1)} className="grid size-7 place-items-center rounded-md bg-ink/80 text-paper disabled:opacity-30" aria-label="Move right">
+                  <ArrowRight className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
             <button
               type="button"
               className="absolute end-1 top-1 grid size-9 place-items-center rounded-lg bg-ink text-paper"
@@ -1018,12 +1370,26 @@ export function DispatchPanel() {
             <Copy className="size-4" />
             {t(lang, "copy")}
           </button>
-          <button type="button" className="flex h-12 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-ink" onClick={() => window.open(whatsappUrl(job.clientPhone, followUp), "_blank", "noopener,noreferrer")}>
+          <button
+            type="button"
+            className="flex h-12 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-ink"
+            onClick={() => {
+              window.open(whatsappUrl(job.clientPhone, followUp), "_blank", "noopener,noreferrer");
+              useDvs.getState().patch({ reviewAskedAt: new Date().toISOString() });
+            }}
+          >
             <WhatsAppIcon className="size-5" />
             {t(lang, "whatsapp")}
           </button>
         </div>
+        {job.reviewAskedAt ? (
+          <p className="mt-2 text-xs text-faint">
+            {lang === "he" ? "בקשת ביקורת נשלחה" : "Review ask sent"} · {new Date(job.reviewAskedAt).toLocaleString(lang === "he" ? "he-IL" : "en-US")}
+          </p>
+        ) : null}
       </Section>
+
+      <TemplateSender />
 
       <div>
         <h2 className="mb-2 text-xs font-bold tracking-widest text-muted uppercase">{t(lang, "liveDoc")}</h2>
@@ -1033,18 +1399,108 @@ export function DispatchPanel() {
   );
 }
 
+/** Any saved message template, filled with this visit's details, one tap to send. */
+function TemplateSender() {
+  const L = useTx();
+  const job = useDvs((state) => state.job);
+  const settings = useDvs((state) => state.settings);
+  const templates = useDvs((state) => state.templates);
+  const [picked, setPicked] = useState(templates[0]?.id ?? "");
+  const [eta, setEta] = useState("20");
+  const template = templates.find((item) => item.id === picked) ?? templates[0];
+  if (!template) return null;
+  const text = fillTemplate(template.body, { ...jobVars(job, settings), eta, time: "" });
+  return (
+    <Section title={L("Quick messages", "הודעות מהירות")}>
+      <div className="scroll-x -mx-1 flex gap-1.5 px-1">
+        {templates.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPicked(item.id)}
+            className={cn(
+              "h-10 shrink-0 rounded-lg border px-3 text-xs font-bold whitespace-nowrap",
+              item.id === template.id ? "border-accent bg-accent text-ink" : "border-line bg-surface-2 text-muted",
+            )}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+      {template.body.includes("{eta}") ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted">{L("ETA (min)", "זמן הגעה (דק׳)")}</span>
+          {["10", "15", "20", "30", "45"].map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setEta(value)}
+              className={cn("h-9 w-11 rounded-md border font-mono text-xs font-bold", eta === value ? "border-accent text-accent" : "border-line text-muted")}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <p className="mt-3 rounded-lg border border-line bg-bg p-3 text-sm whitespace-pre-wrap" dir="auto">
+        {text}
+      </p>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <button
+          type="button"
+          className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-accent text-sm font-bold text-ink"
+          onClick={() => window.open(whatsappUrl(job.clientPhone, text), "_blank", "noopener,noreferrer")}
+        >
+          <WhatsAppIcon className="size-4" /> {L("WhatsApp", "וואטסאפ")}
+        </button>
+        <button type="button" className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 text-sm font-bold" onClick={() => window.open(smsUrl(job.clientPhone, text), "_self")}>
+          <MessageSquare className="size-4" /> SMS
+        </button>
+        <button
+          type="button"
+          className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 text-sm font-bold"
+          onClick={() => void copyText(text).then((ok) => toast[ok ? "success" : "error"](L(ok ? "Copied" : "Copy failed", ok ? "הועתק" : "ההעתקה נכשלה")))}
+        >
+          <Copy className="size-4" /> {L("Copy", "העתק")}
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+type JobFilter = "all" | "due" | "paid" | "estimate" | "open";
+type JobSort = "saved" | "service" | "total" | "name";
+
 export function JobsOverlay() {
   const lang = useLang();
   const archive = useDvs((state) => state.archive);
   const setOverlay = useDvs((state) => state.setOverlay);
   const setConfirm = useDvs((state) => state.setConfirm);
+  const markArchivedPaid = useDvs((state) => state.markArchivedPaid);
+  const duplicateJob = useDvs((state) => state.duplicateJob);
+  const L = useTx();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<JobFilter>("all");
+  const [sort, setSort] = useState<JobSort>("saved");
   const needle = query.trim().toLowerCase();
-  const items = archive.filter((entry) => {
-    if (!needle) return true;
-    const blob = `${entry.job.clientName} ${entry.job.clientAddress} ${entry.job.id}`.toLowerCase();
-    return blob.includes(needle);
-  });
+  const items = archive
+    .filter((entry) => {
+      const job = entry.job;
+      if (filter === "due" && !(job.payStatus === "due" && totals(job).balance > 0)) return false;
+      if (filter === "paid" && job.payStatus !== "paid") return false;
+      if (filter === "estimate" && job.payStatus !== "estimate") return false;
+      if (filter === "open" && (job.stage === "closed" || job.payStatus === "paid")) return false;
+      if (!needle) return true;
+      const blob = `${job.clientName} ${job.clientAddress} ${job.id} ${job.clientPhone} ${(job.tags ?? []).join(" ")} ${job.notes}`.toLowerCase();
+      return blob.includes(needle);
+    })
+    .sort((a, b) => {
+      if (sort === "service") return a.job.serviceDate < b.job.serviceDate ? 1 : -1;
+      if (sort === "total") return totals(b.job).total - totals(a.job).total;
+      if (sort === "name") return a.job.clientName.localeCompare(b.job.clientName);
+      return a.savedAt < b.savedAt ? 1 : -1;
+    });
+  const shownTotal = items.reduce((sum, entry) => sum + totals(entry.job).total, 0);
 
   return (
     <div className="no-print fixed inset-0 z-40 overflow-y-auto bg-bg">
@@ -1098,11 +1554,50 @@ export function JobsOverlay() {
             />
           </label>
         </div>
-        {archive.length > 0 ? (
-          <button type="button" className="mt-3 text-sm font-semibold text-danger" onClick={() => setConfirm({ kind: "clear" })}>
-            {t(lang, "clearAll")}
-          </button>
-        ) : null}
+        <div className="mt-3 space-y-2">
+          <Segment
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: "all" as const, label: L("All", "הכול") },
+              { id: "open" as const, label: L("Open", "פתוחות") },
+              { id: "due" as const, label: L("Owes", "חייבים") },
+              { id: "paid" as const, label: L("Paid", "שולם") },
+              { id: "estimate" as const, label: L("Estimates", "הצעות") },
+            ]}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Segment
+              value={sort}
+              onChange={setSort}
+              options={[
+                { id: "saved" as const, label: L("Last saved", "נשמר לאחרונה") },
+                { id: "service" as const, label: L("Service date", "תאריך שירות") },
+                { id: "total" as const, label: L("Amount", "סכום") },
+                { id: "name" as const, label: L("Name", "שם") },
+              ]}
+            />
+            <p className="font-mono text-xs text-muted">
+              {items.length} · {money(shownTotal)}
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-4">
+          {archive.length > 0 ? (
+            <button
+              type="button"
+              className="text-sm font-semibold text-accent"
+              onClick={() => download(`dvs-jobs-${new Date().toISOString().slice(0, 10)}.csv`, jobsCsv(items.map((entry) => entry.job)), "text/csv")}
+            >
+              {L("Export these to CSV", "ייצוא הרשימה ל-CSV")}
+            </button>
+          ) : null}
+          {archive.length > 0 ? (
+            <button type="button" className="text-sm font-semibold text-danger" onClick={() => setConfirm({ kind: "clear" })}>
+              {t(lang, "clearAll")}
+            </button>
+          ) : null}
+        </div>
         <div className="mt-4 space-y-2 pb-16">
           {archive.length === 0 ? <p className="text-sm text-muted">{t(lang, "emptyJobs")}</p> : null}
           {archive.length > 0 && items.length === 0 ? <p className="text-sm text-muted">{t(lang, "emptySearch")}</p> : null}
@@ -1118,8 +1613,21 @@ export function JobsOverlay() {
                       {entry.job.id} · {new Date(entry.savedAt).toLocaleString(lang === "he" ? "he-IL" : "en-US")}
                     </p>
                   </div>
-                  <p className="font-mono font-bold text-accent">{money(sum.total)}</p>
+                  <div className="shrink-0 text-end">
+                    <p className="font-mono font-bold text-accent">{money(sum.total)}</p>
+                    <p
+                      className={cn(
+                        "mt-0.5 text-[11px] font-bold uppercase",
+                        entry.job.payStatus === "paid" ? "text-ok" : entry.job.payStatus === "due" ? "text-danger" : "text-faint",
+                      )}
+                    >
+                      {t(lang, entry.job.payStatus)}
+                    </p>
+                  </div>
                 </div>
+                {(entry.job.tags ?? []).length ? (
+                  <p className="mt-1 truncate text-xs text-accent">{entry.job.tags.map((tag) => `#${tag}`).join(" ")}</p>
+                ) : null}
                 <div className="mt-3 flex gap-2">
                   <button type="button" className="h-11 flex-1 rounded-lg bg-accent text-sm font-bold text-ink" onClick={() => setConfirm({ kind: "load", id: entry.job.id })}>
                     {t(lang, "load")}
@@ -1154,83 +1662,29 @@ export function JobsOverlay() {
                   <WhatsAppIcon className="size-4" />
                   {t(lang, "followUpTitle")}
                 </button>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {entry.job.payStatus !== "paid" ? (
+                    <button
+                      type="button"
+                      className="h-10 rounded-lg border border-ok text-xs font-bold text-ok"
+                      onClick={() => {
+                        markArchivedPaid(entry.job.id);
+                        toast.success(L("Marked paid", "סומן כשולם"));
+                      }}
+                    >
+                      {L("Mark paid", "סמן שולם")}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button type="button" className="h-10 rounded-lg border border-line text-xs font-bold" onClick={() => duplicateJob(entry.job.id)}>
+                    {L("New visit, same client", "ביקור חדש לאותו לקוח")}
+                  </button>
+                </div>
               </article>
             );
           })}
         </div>
-      </div>
-    </div>
-  );
-}
-
-export function SettingsOverlay() {
-  const settings = useDvs((state) => state.settings);
-  const patchSettings = useDvs((state) => state.patchSettings);
-  const setOverlay = useDvs((state) => state.setOverlay);
-  const lang = settings.uiLang;
-
-  return (
-    <div className="no-print fixed inset-0 z-40 overflow-y-auto bg-bg">
-      <div className="mx-auto max-w-lg px-4 py-4">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-xl font-extrabold">{t(lang, "settings")}</h2>
-          <button type="button" className="grid size-11 place-items-center rounded-lg border border-line" onClick={() => setOverlay(null)} aria-label={t(lang, "close")}>
-            <X className="size-5" />
-          </button>
-        </div>
-        <Section title={t(lang, "business")}>
-          <div className="grid gap-3">
-            <Field label={t(lang, "businessName")}>
-              <input className={controlClass} value={settings.businessName} onChange={(event) => patchSettings({ businessName: event.target.value })} />
-            </Field>
-            <Field label={t(lang, "techName")}>
-              <input className={controlClass} value={settings.techName} onChange={(event) => patchSettings({ techName: event.target.value })} />
-            </Field>
-            <Field label={t(lang, "companyPhone")}>
-              <input dir="ltr" className={cn(controlClass, "font-mono")} value={settings.phone} onChange={(event) => patchSettings({ phone: event.target.value })} />
-            </Field>
-            <Field label={t(lang, "email")}>
-              <input dir="ltr" className={controlClass} value={settings.email} onChange={(event) => patchSettings({ email: event.target.value })} />
-            </Field>
-            <Field label={t(lang, "website")}>
-              <input dir="ltr" className={controlClass} value={settings.site} onChange={(event) => patchSettings({ site: event.target.value })} />
-            </Field>
-            <Field label={t(lang, "reviewLink")}>
-              <input dir="ltr" className={controlClass} value={settings.reviewLink} onChange={(event) => patchSettings({ reviewLink: event.target.value })} />
-            </Field>
-            <Field label={t(lang, "defaultTax")}>
-              <input
-                dir="ltr"
-                inputMode="decimal"
-                className={cn(controlClass, "font-mono")}
-                value={settings.defaultTax}
-                onChange={(event) => patchSettings({ defaultTax: Math.max(0, Number(event.target.value) || 0) })}
-              />
-            </Field>
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-muted">{t(lang, "uiLanguage")}</p>
-              <Segment
-                value={settings.uiLang}
-                onChange={(uiLang) => patchSettings({ uiLang })}
-                options={[
-                  { id: "en" as const, label: "English" },
-                  { id: "he" as const, label: "עברית" },
-                ]}
-              />
-            </div>
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-muted">{t(lang, "theme")}</p>
-              <Segment
-                value={settings.theme}
-                onChange={(theme) => patchSettings({ theme })}
-                options={[
-                  { id: "light" as const, label: t(lang, "light") },
-                  { id: "dark" as const, label: t(lang, "dark") },
-                ]}
-              />
-            </div>
-          </div>
-        </Section>
       </div>
     </div>
   );

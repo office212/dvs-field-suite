@@ -103,6 +103,77 @@
   }
 }
 
+/* Accent palettes. Orange is the default from @theme; the rest override
+   just the accent tokens, in both themes. */
+:root[data-accent="blue"] { --color-accent: #2563eb; --color-accent-soft: #e3ebfd; }
+:root[data-accent="green"] { --color-accent: #15803d; --color-accent-soft: #e3f4e8; }
+:root[data-accent="violet"] { --color-accent: #7c3aed; --color-accent-soft: #efe7fd; }
+:root[data-accent="red"] { --color-accent: #dc2626; --color-accent-soft: #fde6e6; }
+:root[data-accent="teal"] { --color-accent: #0d9488; --color-accent-soft: #dff5f2; }
+:root[data-theme="dark"][data-accent="blue"] { --color-accent: #60a5fa; --color-accent-soft: #14284a; }
+:root[data-theme="dark"][data-accent="green"] { --color-accent: #4ade80; --color-accent-soft: #11351f; }
+:root[data-theme="dark"][data-accent="violet"] { --color-accent: #a78bfa; --color-accent-soft: #2a1d4a; }
+:root[data-theme="dark"][data-accent="red"] { --color-accent: #f87171; --color-accent-soft: #3d1717; }
+:root[data-theme="dark"][data-accent="teal"] { --color-accent: #2dd4bf; --color-accent-soft: #0d3532; }
+
+/* Text size. "lg" is for gloves and bright sun. */
+:root[data-scale="sm"] { font-size: 14px; }
+:root[data-scale="md"] { font-size: 16px; }
+:root[data-scale="lg"] { font-size: 18px; }
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-line);
+  border-bottom-width: 2px;
+  border-radius: 0.375rem;
+  background: var(--color-surface-2);
+  padding: 0 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.screen-in { animation: screen-in 180ms ease-out; }
+
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.sheet-in { animation: sheet-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@keyframes clock-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.clock-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: clock-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes boot-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.boot-spin { animation: boot-spin 1.6s linear infinite; }
+
+@keyframes bar-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.bar-grow { transform-origin: bottom; animation: bar-grow 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+.tabular { font-variant-numeric: tabular-nums; }
+
 .font-he {
   font-family: "Heebo", "Barlow", ui-sans-serif, sans-serif;
 }

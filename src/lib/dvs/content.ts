@@ -1,4 +1,4 @@
-import type { Localized } from "./types";
+import type { CustomCatalogItem, Localized } from "./types";
 
 export const COMPANY = {
   name: "Dryer Vent Services",
@@ -363,6 +363,48 @@ export const CATALOG: CatalogItem[] = [
     },
   },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Live price book. The built-in CATALOG above is the factory list;     */
+/* Settings can re-price it, hide lines and add new ones. The store     */
+/* pushes those settings here (syncCatalog) so pure functions like      */
+/* pricedLines() see the same book the screen does.                     */
+/* ------------------------------------------------------------------ */
+
+let bookPrices: Record<string, number> = {};
+let bookExtra: CustomCatalogItem[] = [];
+let bookHidden: string[] = [];
+
+export function syncCatalog(input: {
+  priceBook?: Record<string, number>;
+  customCatalog?: CustomCatalogItem[];
+  hiddenCatalog?: string[];
+}) {
+  bookPrices = input.priceBook ?? {};
+  bookExtra = input.customCatalog ?? [];
+  bookHidden = input.hiddenCatalog ?? [];
+}
+
+/** Every known catalog line (built-in, re-priced, plus custom), hidden ones included. */
+export function catalogAll(): CatalogItem[] {
+  const builtIn = CATALOG.map((item) => ({ ...item, price: bookPrices[item.id] ?? item.price }));
+  return [...builtIn, ...bookExtra.map((item) => ({ ...item }))];
+}
+
+/** Lines offered on the price screen. */
+export function catalogVisible(): CatalogItem[] {
+  return catalogAll().filter((item) => !bookHidden.includes(item.id));
+}
+
+export function catalogItem(id: string) {
+  return catalogAll().find((item) => item.id === id);
+}
+
+/** Cleaning tiers are mutually exclusive on a job: picking one drops the other. */
+export function isCleanId(id: string) {
+  if ((CLEAN_IDS as readonly string[]).includes(id)) return true;
+  return bookExtra.some((item) => item.id === id && item.group === "clean");
+}
 
 export function byId<T extends { id: string }>(list: T[], id: string) {
   return list.find((item) => item.id === id);

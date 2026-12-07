@@ -5,7 +5,10 @@ export type DocKind = "certificate" | "estimate";
 export type UiLang = "en" | "he";
 export type Theme = "light" | "dark";
 export type ReportLang = "en" | "es" | "he";
-export type Screen = "intake" | "air" | "work" | "quote" | "send";
+/** The five steps of a visit, in field order. */
+export type JobStep = "intake" | "air" | "work" | "quote" | "send";
+/** Every top-level screen of the app. */
+export type Screen = JobStep | "home" | "schedule" | "clients" | "money" | "tools" | "stock" | "insights";
 export type FlowBand = "critical" | "poor" | "marginal" | "good" | "excellent";
 
 export type Localized = { en: string; es: string; he: string };
@@ -51,6 +54,17 @@ export type Job = {
   meterAfter: string | null;
   signature: string | null;
   autoPrice: boolean;
+  /* v4 */
+  stage: JobStage;
+  clock: ClockSpan[];
+  tags: string[];
+  /** Extra after-cleaning readings (same unit) for a multi-point average. */
+  traverse: number[];
+  gps: { lat: number; lng: number } | null;
+  paidAt: string | null;
+  reviewAskedAt: string | null;
+  apptId: string | null;
+  tip: number;
 };
 
 export type SavedJob = {
@@ -68,4 +82,103 @@ export type Settings = {
   defaultTax: number;
   uiLang: UiLang;
   theme: Theme;
+  /* v4 */
+  accent: Accent;
+  fontScale: "sm" | "md" | "lg";
+  haptics: boolean;
+  monthlyGoal: number;
+  mileageRate: number;
+  reminderMonths: number;
+  licenseNo: string;
+  autoStock: boolean;
+  priceBook: Record<string, number>;
+  hiddenCatalog: string[];
+  customCatalog: CustomCatalogItem[];
+  dayStart: string;
+  slotMinutes: number;
 };
+
+/* ------------------------------------------------------------------ */
+/* Business layer (v4): everything around the visit itself.            */
+/* ------------------------------------------------------------------ */
+
+/** Where a job sits in the pipeline, independent of how it was paid. */
+export type JobStage = "lead" | "scheduled" | "onsite" | "done" | "closed";
+
+/** One clock-in / clock-out pair on a job. `end` is null while running. */
+export type ClockSpan = { start: string; end: string | null };
+
+export type ApptStatus = "booked" | "confirmed" | "enroute" | "done" | "cancelled" | "noshow";
+
+export type Appointment = {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM (24h)
+  durationMin: number;
+  clientName: string;
+  clientPhone: string;
+  clientAddress: string;
+  termination: string;
+  note: string;
+  status: ApptStatus;
+  jobId: string | null;
+  createdAt: string;
+};
+
+export type ExpenseCategory =
+  | "fuel"
+  | "parts"
+  | "tools"
+  | "vehicle"
+  | "marketing"
+  | "insurance"
+  | "phone"
+  | "meals"
+  | "tolls"
+  | "other";
+
+export type Expense = {
+  id: string;
+  date: string;
+  category: ExpenseCategory;
+  amount: number;
+  vendor: string;
+  note: string;
+  receipt: string | null;
+};
+
+export type StockItem = {
+  id: string;
+  name: string;
+  sku: string;
+  qty: number;
+  min: number;
+  unitCost: number;
+  /** Catalog line that consumes one of these each time a job using it is saved. */
+  catalogId: string | null;
+};
+
+export type MessageTemplate = {
+  id: string;
+  name: string;
+  body: string;
+};
+
+/** A user-defined price-book line, on top of the built-in catalog. */
+export type CustomCatalogItem = {
+  id: string;
+  price: number;
+  group: "clean" | "addon";
+  name: Localized;
+};
+
+/** Per-client memory that is not derived from jobs: notes, tags, opt-outs. */
+export type ClientNote = {
+  key: string; // normalized phone digits, or lowercased address
+  note: string;
+  tags: string[];
+  doNotContact: boolean;
+  updatedAt: string;
+};
+
+export type Accent = "orange" | "blue" | "green" | "violet" | "red" | "teal";
