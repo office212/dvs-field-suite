@@ -88,7 +88,8 @@ export function firstName(full: string) {
 
 const STREET_LINE = /^\s*\d+[a-z]?(-\d+)?\s+\S/i;
 const UNIT_LINE = /^\s*(apt|apartment|unit|suite|ste|fl|floor|#)\b/i;
-const STREET_SUFFIX = /\b(st|street|ave|avenue|av|rd|road|blvd|boulevard|pl|place|ln|lane|dr|drive|ct|court|way|ter|terrace|pkwy|parkway|hwy|highway)\.?$/i;
+const STREET_SUFFIX =
+  /\b(st|street|ave|avenue|av|rd|road|blvd|boulevard|pl|place|ln|lane|dr|drive|ct|court|way|ter|terrace|pkwy|parkway|hwy|highway)\.?$/i;
 const ZIP = /\b\d{5}(-\d{4})?\b/g;
 
 /**
@@ -286,12 +287,7 @@ export async function linkForPayload(payload: CertPayload) {
   return `${appBaseUrl()}${HASH_PREFIX}${await encodePayload(payload)}`;
 }
 
-export async function buildShareLink(
-  job: Job,
-  settings: Settings,
-  lang: ReportLang,
-  options: { includeNotes?: boolean } = {},
-) {
+export async function buildShareLink(job: Job, settings: Settings, lang: ReportLang, options: { includeNotes?: boolean } = {}) {
   return linkForPayload(buildCertPayload(job, settings, lang, options));
 }
 

@@ -50,7 +50,10 @@ function chargeRows(job: Job, lang: ReportLang, withTip = true): TotalRow[] {
 }
 
 function HowToPay({ settings, lang, reference }: { settings: Settings; lang: ReportLang; reference: string }) {
-  const zelle = [settings.phone, settings.email].map((s) => s.trim()).filter(Boolean).join(" / ");
+  const zelle = [settings.phone, settings.email]
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(" / ");
   return (
     <Block title={d(lang, "howToPay")}>
       <ul className="list-disc space-y-0.5 ps-5">
@@ -104,7 +107,11 @@ export function InvoiceDoc({
         <Party label={L("billTo")} lines={[job.clientName || t(lang, "valued"), job.clientAddress, job.clientPhone]} />
         <Party
           label={L("serviceAt")}
-          lines={[job.clientAddress || COMPANY.region, `${L("serviceDate")}: ${fmt(job.serviceDate, lang)}`, systemLine(job, lang)]}
+          lines={[
+            job.clientAddress || COMPANY.region,
+            `${L("serviceDate")}: ${fmt(job.serviceDate, lang)}`,
+            systemLine(job, lang),
+          ]}
         />
       </div>
       <Items lang={lang} lines={pricedLines(job, lang)} />
@@ -127,7 +134,17 @@ export function InvoiceDoc({
 
 export const ESTIMATE_VALID_DAYS = 30;
 
-export function EstimateDoc({ job, settings, lang, issueDate }: { job: Job; settings: Settings; lang: ReportLang; issueDate: string }) {
+export function EstimateDoc({
+  job,
+  settings,
+  lang,
+  issueDate,
+}: {
+  job: Job;
+  settings: Settings;
+  lang: ReportLang;
+  issueDate: string;
+}) {
   const L = (key: DocKey, vars?: Record<string, string | number>) => d(lang, key, vars);
   const sum = totals(job);
   const hazards = job.hazards.flatMap((id) => byId(HAZARDS, id)?.name[lang] ?? []);
@@ -319,7 +336,7 @@ export function StatementDoc({
               <td className={cell}>
                 {L("serviceVisit")}
                 {manyPlaces && row.job.clientAddress.trim() ? (
-                  <span className="block text-paper-muted">{row.job.clientAddress.trim()}</span>
+                  <bdi className="block text-paper-muted">{row.job.clientAddress.trim()}</bdi>
                 ) : null}
               </td>
               <td className={`${cell} text-end font-mono`} dir="ltr">

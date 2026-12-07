@@ -74,8 +74,13 @@ there when you need them. *Mark paid · Zelle*.
 
 **9:16, the paper.** A certificate in English, Spanish or Hebrew with before/after airflow,
 findings, work, photos, the signature and a QR code for your Google review page. Print it
-to PDF, send the summary on WhatsApp or SMS, or copy a plain note for Housecall Pro. The
-review ask goes out tomorrow.
+to PDF, or send the client a **link** to their own digital certificate (no app, no login,
+no photos, no street address in it). Circle the crushed hose on the photo before you send
+it, and post a branded before/after card to WhatsApp. The review ask goes out tomorrow.
+
+**12:30, lunch in the van.** A call comes in. *New lead* takes the name and the problem in
+four taps while you're still on the phone, flags that the number belongs to a client from
+two years ago, and sets the follow-up for tomorrow.
 
 **6:00 pm, back at the office.** *Money* shows what came in, who owes what and for how long, the van's
 gas and tolls, and the month's profit against your goal. *Insights* shows which borough
@@ -110,6 +115,49 @@ pays best and how often you find foil hose (so you know to keep transitions on t
 - WhatsApp, SMS, share sheet, PDF, Housecall Pro note, next-day review ask
 - **Quick messages**: on my way (with ETA), booking confirmation, reminder, payment reminder, annual due, estimate follow-up. Edit them or write your own
 - **Undo / redo** for everything on the visit (`Ctrl Z` / `Ctrl ⇧ Z`)
+</details>
+
+<details>
+<summary><b>Photo studio</b>: mark it up, make it shareable</summary>
+
+Full-screen editor on any job photo: arrow, circle, box, freehand pen, text labels,
+**blur** (house numbers, faces), crop with presets, rotate, undo/redo, save in place or as
+a copy. **Share cards**: a 1080×1350 branded image (before/after photos with the airflow
+numbers, an airflow-only gauge, or a thank-you card) drawn on the device, right-to-left in
+Hebrew, ready for WhatsApp or Instagram through the share sheet. *Download all* saves every
+photo of the job.
+</details>
+
+<details>
+<summary><b>Documents and the digital certificate</b></summary>
+
+A documents center with **invoice** (net 7/15/30, Zelle and check instructions, PAID stamp),
+**estimate** with acceptance signature, **receipt**, **client statement** with running
+balance (built for landlords with several units) and **plan agreement**, in English,
+Spanish or Hebrew, each printing cleanly to PDF.
+
+The **digital certificate link** packs the customer-facing part of a job into the URL
+itself (compressed, no server involved) and opens as a clean read-only page with the airflow
+result, findings, work, charges, next due date and a review button. It never carries
+photos, the signature image or the street address.
+</details>
+
+<details>
+<summary><b>Leads</b>: new business, before it's a job</summary>
+
+Phone-call intake that works one-handed, duplicate check against past clients, pipeline
+from new → contacted → quoted → won / lost (board on a laptop, tabs on a phone),
+follow-ups due at the top, lost reasons, *book* or *start visit* straight from the lead,
+conversion and value by source (Google, referral, Yelp, Thumbtack…), CSV export.
+</details>
+
+<details>
+<summary><b>Plans</b>: maintenance memberships</summary>
+
+Basic, Plus and Landlord tiers (per-unit pricing for buildings), plans created from an
+existing client in two taps, ARR / MRR, renewals in the next 30 days with a WhatsApp
+renewal message, pause / cancel / renew, and *schedule plan visits for the next 60 days*:
+it previews every visit, packs them into free slots and never books the same visit twice.
 </details>
 
 <details>
@@ -196,6 +244,11 @@ placeholders and live preview; storage usage, backups, reset.
 - Works offline after the first visit; updates wait until you tap *Update*, so a job in progress is never reloaded under you
 - IndexedDB storage with a quota warning, persistent-storage request and one-file JSON **backup / restore** (merges, never overwrites)
 - CSV export of jobs, expenses and P&L; .ics for calendars; .vcf for contacts
+- **Safety checklist** on every visit (gas off, breaker, ladder 4:1, nest check, leak test…), editable in Setup
+- **Job history**: clock, stage, payment, signature, photos and saves are logged on the job automatically
+- **Achievements**: eleven tiered badges (Marathon day, Nest buster, Airflow hero, Foil hunter…) earned from real job history
+- **First-launch tour**, **backup reminders** on your interval (save straight to a folder on desktop Chrome), and a **30-minute heads-up** before each appointment
+- A screen that crashes shows a recoverable card instead of a white page; your data is already saved
 - **Demo business**: ⌘K → *Load a demo business* fills six months of believable jobs, appointments and expenses so you can explore. *Remove demo data* takes out exactly that
 </details>
 
@@ -214,7 +267,7 @@ The app is built for a thumb, but put it on a laptop and it's quick from the key
 | <kbd>Ctrl</kbd> <kbd>S</kbd> | Save the visit |
 | <kbd>Ctrl</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>⇧</kbd> <kbd>Z</kbd> | Undo · redo |
 | <kbd>1</kbd> – <kbd>5</kbd> · <kbd>[</kbd> <kbd>]</kbd> | Visit steps |
-| <kbd>g</kbd> then <kbd>h</kbd> <kbd>v</kbd> <kbd>s</kbd> <kbd>c</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>k</kbd> | Today, Visit, Schedule, Clients, Money, Insights, Toolbox, Stock |
+| <kbd>g</kbd> then <kbd>h</kbd> <kbd>v</kbd> <kbd>s</kbd> <kbd>l</kbd> <kbd>c</kbd> <kbd>p</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>k</kbd> | Today, Visit, Schedule, Leads, Clients, Plans, Money, Insights, Toolbox, Stock |
 | <kbd>n</kbd> | New visit |
 | <kbd>c</kbd> | Job clock |
 | <kbd>⇧</kbd> <kbd>D</kbd> | Dark / light |
@@ -225,6 +278,25 @@ The app is built for a thumb, but put it on a laptop and it's quick from the key
   <tr>
     <td width="50%"><img src="docs/shots/desktop-insights.png" alt="Insights"></td>
     <td width="50%"><img src="docs/shots/desktop-palette.png" alt="Command palette on desktop"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/shots/desktop-leads.png" alt="Leads pipeline"></td>
+    <td width="50%"><img src="docs/shots/desktop-invoice.png" alt="Invoice in the documents center"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/shots/phone-customer-link.png" alt="Digital certificate"></td>
+    <td width="25%"><img src="docs/shots/phone-plans.png" alt="Plans"></td>
+    <td width="25%"><img src="docs/shots/phone-work.png" alt="Safety checklist and work"></td>
+    <td width="25%"><img src="docs/shots/phone-money.png" alt="Money"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>What the customer opens from the link</sub></td>
+    <td align="center"><sub>Maintenance plans</sub></td>
+    <td align="center"><sub>Safety checklist + work</sub></td>
+    <td align="center"><sub>Money</sub></td>
   </tr>
 </table>
 
@@ -262,6 +334,10 @@ flowchart LR
 | Airflow math, pricing, totals, dates | `src/lib/dvs/calc.ts` |
 | Customer text: report, follow-up, Housecall Pro note | `src/lib/dvs/report.ts` |
 | Analytics, receivables, CRM, calculators, scheduling | `src/lib/dvs/analytics.ts`, `ledger.ts`, `crm.ts`, `toolbox.ts`, `scheduling.ts` |
+| Leads, plans, achievements, automatic job history | `src/lib/dvs/leads.ts`, `plans.ts`, `achievements.ts`, `joblog.ts` |
+| Digital certificate link (compressed payload in the URL) | `src/lib/dvs/sharelink.ts`, `src/components/dvs/CustomerView.tsx` |
+| Photo editor and share cards (canvas) | `src/components/dvs/studio/*`, `src/lib/dvs/canvas.ts` |
+| Invoice, estimate, receipt, statement, plan agreement | `src/components/dvs/docs/*` |
 | CSV / ICS exports | `src/lib/dvs/exporters.ts`, `ics.ts` |
 | Command palette registry and fuzzy search | `src/lib/dvs/commands.ts` |
 | Photo pipeline (HEIC → JPEG, EXIF orientation, compression) | `src/lib/dvs/photos.ts` |
@@ -273,7 +349,7 @@ flowchart LR
 A few decisions worth knowing:
 
 - **Nothing leaves the device** unless you send it. Messages open WhatsApp/SMS with the text filled in; you press send.
-- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer. Each step migrates the previous shape.
+- **Data from older builds is upgraded, not dropped.** v1 lived in localStorage; v2 moved to IndexedDB; v3 turned single photos into galleries; v4 added the business layer; v5 added leads, plans, the safety checklist and job history. Each step migrates the previous shape.
 - **Saving is explicit.** The visit on screen autosaves as you work, but it goes into the job history (and takes parts off the shelf) only when you hit *Save*.
 - **Copy lives next to the markup.** Newer screens use a tiny `tx(lang, "English", "עברית")` helper; the customer-facing dictionary (with Spanish) stays in `i18n.ts`.
 - **Anything can add a palette command.** A screen calls `registerCommands()` at load and the palette picks it up.
@@ -305,10 +381,11 @@ overwrites anything.
 
 ## What's next
 
+- [x] Printable statements for landlords with several units
+- [x] Photo annotations (circle the crushed spot, the nest, the gap)
 - [ ] Optional sync between two phones (a helper and the boss) over a shared folder
 - [ ] Booster-fan and full re-route quotes with a parts list
-- [ ] Printable monthly statement for landlords with several units
-- [ ] Photo annotations (circle the crushed spot, the nest, the gap)
+- [ ] Spanish interface (customer documents already speak it)
 
 ---
 

@@ -71,8 +71,7 @@ const en = {
   balanceForward: "Balance forward",
   totalDue: "Total due",
   noActivity: "No visits in this period.",
-  statementNote:
-    "Please pay the total due by Zelle or check. Questions about a visit? Call us and mention its reference number.",
+  statementNote: "Please pay the total due by Zelle or check. Questions about a visit? Call us and mention its reference number.",
   serviceVisit: "Dryer vent service",
   tierBasic: "Basic",
   tierPlus: "Plus",
@@ -283,7 +282,7 @@ const he: Record<Key, string> = {
   issued: "תאריך הפקה",
   dueDate: "לתשלום עד",
   terms: "תנאי תשלום",
-  netDays: "שוטף +{n}",
+  netDays: "תשלום תוך {n} ימים",
   billTo: "לכבוד",
   preparedFor: "הוכן עבור",
   receivedFrom: "התקבל מאת",
@@ -355,8 +354,7 @@ const he: Record<Key, string> = {
   manualRenew: "מתחדש לפי בקשה",
   client: "לקוח",
   provider: "נותן השירות",
-  agreementIntro:
-    "הסכם זה נערך בין {biz} (נותן השירות) לבין הלקוח המפורט מטה, לתחזוקה תקופתית של צינור המייבש בכתובת השירות.",
+  agreementIntro: "הסכם זה נערך בין {biz} (נותן השירות) לבין הלקוח המפורט מטה, לתחזוקה תקופתית של צינור המייבש בכתובת השירות.",
   planTerm1: "{visits} ביקורי ניקוי ובדיקת זרימת אוויר בשנה לכל מייבש מכוסה, בזמן שנוח ללקוח.",
   planTerm2: "כל ביקור כולל ניקוי מלא של הצינור, בדיקת מסנן המוך והחיבור, בדיקת פתח היציאה החיצוני ותעודת זרימת אוויר בכתב.",
   planTerm3:

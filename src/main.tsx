@@ -6,10 +6,12 @@ import "./styles.css";
 import { toast } from "sonner";
 import { useDvs } from "./lib/dvs/store";
 import { loadDemoBusiness, removeDemoBusiness } from "./lib/dvs/demo";
+import { openDocs } from "./components/dvs/docs/state";
+import { buildShareLink } from "./lib/dvs/sharelink";
 
 // Console handle for power users and for the README screenshot script:
 // __dvs.store.getState() shows everything the app knows.
-Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness } });
+Object.assign(window, { __dvs: { store: useDvs, loadDemo: loadDemoBusiness, removeDemo: removeDemoBusiness, openDocs, buildShareLink } });
 
 // A digital certificate link (#c=...) opens the read-only customer page
 // instead of the app: no stored data is loaded and no worker is installed.

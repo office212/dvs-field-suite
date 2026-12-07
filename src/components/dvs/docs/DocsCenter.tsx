@@ -31,9 +31,27 @@ registerCommands((lang) => {
       keywords: "print pdf paper invoice estimate receipt statement agreement הדפסה חשבונית קבלה",
       run: () => openDocs("invoice"),
     },
-    { id: "docs-invoice", group, title: L("Invoice for this job", "חשבונית לעבודה הזו"), keywords: "bill pdf print", run: () => openDocs("invoice", { jobId: job.id }) },
-    { id: "docs-estimate", group, title: L("Estimate", "הצעת מחיר להדפסה"), keywords: "quote proposal pdf print", run: () => openDocs("estimate", { jobId: job.id }) },
-    { id: "docs-receipt", group, title: L("Receipt", "קבלה"), keywords: "paid proof pdf print", run: () => openDocs("receipt", { jobId: job.id }) },
+    {
+      id: "docs-invoice",
+      group,
+      title: L("Invoice for this job", "חשבונית לעבודה הזו"),
+      keywords: "bill pdf print",
+      run: () => openDocs("invoice", { jobId: job.id }),
+    },
+    {
+      id: "docs-estimate",
+      group,
+      title: L("Estimate", "הצעת מחיר להדפסה"),
+      keywords: "quote proposal pdf print",
+      run: () => openDocs("estimate", { jobId: job.id }),
+    },
+    {
+      id: "docs-receipt",
+      group,
+      title: L("Receipt", "קבלה"),
+      keywords: "paid proof pdf print",
+      run: () => openDocs("receipt", { jobId: job.id }),
+    },
     {
       id: "docs-statement",
       group,
@@ -41,7 +59,13 @@ registerCommands((lang) => {
       keywords: "landlord account balance units",
       run: () => openDocs("statement", { clientKey: clientKey(job) || undefined }),
     },
-    { id: "docs-plan", group, title: L("Plan agreement", "הסכם תוכנית שירות"), keywords: "contract maintenance membership", run: () => openDocs("plan") },
+    {
+      id: "docs-plan",
+      group,
+      title: L("Plan agreement", "הסכם תוכנית שירות"),
+      keywords: "contract maintenance membership",
+      run: () => openDocs("plan"),
+    },
     {
       id: "docs-link-copy",
       group,
@@ -84,7 +108,8 @@ function DocsOverlay() {
   const initial = useDocs.getState();
 
   const [lang, setLang] = useState<ReportLang>(initial.lang ?? reportLang);
-  const [jobId, setJobId] = useState(initial.jobId ?? current.id);
+  // Without an explicit job, a blank visit on screen gives way to the newest saved one.
+  const [jobId, setJobId] = useState(() => initial.jobId ?? (isBlank(current) ? (archive[0]?.job.id ?? current.id) : current.id));
   const [issueDate, setIssueDate] = useState("");
   const [net, setNet] = useState<number>(15);
   const [clientId, setClientId] = useState(initial.clientKey ?? "");
@@ -138,7 +163,13 @@ function DocsOverlay() {
     doc = <EstimateDoc job={job} settings={settings} lang={lang} issueDate={issueDate || job.serviceDate} />;
   } else if (kind === "receipt") {
     if (job) doc = <ReceiptDoc job={job} settings={settings} lang={lang} />;
-    else empty = <EmptyState title={L("No paid jobs yet", "אין עדיין עבודות ששולמו")} body={L("Mark a job paid and its receipt shows up here.", "סמנו עבודה כשולמה והקבלה תופיע כאן.")} />;
+    else
+      empty = (
+        <EmptyState
+          title={L("No paid jobs yet", "אין עדיין עבודות ששולמו")}
+          body={L("Mark a job paid and its receipt shows up here.", "סמנו עבודה כשולמה והקבלה תופיע כאן.")}
+        />
+      );
   } else if (kind === "statement") {
     if (client) {
       doc = (
@@ -153,10 +184,25 @@ function DocsOverlay() {
           lang={lang}
         />
       );
-    } else empty = <EmptyState title={L("No clients yet", "אין עדיין לקוחות")} body={L("Save a job with a phone or address first.", "שמרו קודם עבודה עם טלפון או כתובת.")} />;
+    } else
+      empty = (
+        <EmptyState
+          title={L("No clients yet", "אין עדיין לקוחות")}
+          body={L("Save a job with a phone or address first.", "שמרו קודם עבודה עם טלפון או כתובת.")}
+        />
+      );
   } else if (kind === "plan") {
     if (plan) doc = <PlanDoc plan={plan} settings={settings} lang={lang} />;
-    else empty = <EmptyState title={L("No service plans yet", "אין עדיין תוכניות שירות")} body={L("Create a plan on the Plans screen, then print its agreement here.", "צרו תוכנית במסך התוכניות ואז הדפיסו כאן את ההסכם.")} />;
+    else
+      empty = (
+        <EmptyState
+          title={L("No service plans yet", "אין עדיין תוכניות שירות")}
+          body={L(
+            "Create a plan on the Plans screen, then print its agreement here.",
+            "צרו תוכנית במסך התוכניות ואז הדפיסו כאן את ההסכם.",
+          )}
+        />
+      );
   } else if (kind === "link" && job) {
     doc = <LinkPreview job={job} lang={lang} includeNotes={includeNotes} />;
   }
@@ -176,7 +222,12 @@ function DocsOverlay() {
   ) : null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={L("Documents", "מסמכים")} className="doc-print-reset fixed inset-0 z-50 flex flex-col bg-bg text-fg">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={L("Documents", "מסמכים")}
+      className="doc-print-reset fixed inset-0 z-50 flex flex-col bg-bg text-fg"
+    >
       <header className="no-print flex items-center gap-3 border-b border-line bg-surface px-4 py-2">
         <FileText className="size-5 text-accent" />
         <h2 className="flex-1 text-base font-extrabold">{L("Documents", "מסמכים")}</h2>
@@ -191,8 +242,8 @@ function DocsOverlay() {
       </header>
 
       <div className="doc-print-reset flex-1 overflow-y-auto">
-        <div className="doc-print-reset mx-auto grid max-w-6xl gap-4 p-3 sm:p-4 lg:grid-cols-[320px_1fr] lg:items-start">
-          <aside className="no-print space-y-4 lg:sticky lg:top-4">
+        <div className="doc-print-reset mx-auto grid max-w-6xl gap-4 p-3 sm:p-4 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
+          <aside className="no-print min-w-0 space-y-4 lg:sticky lg:top-4">
             <div className="scroll-x -mx-3 flex gap-1 px-3 lg:mx-0 lg:flex-wrap lg:px-0">
               {kinds.map((item) => (
                 <button
@@ -211,9 +262,9 @@ function DocsOverlay() {
             </div>
 
             <div className="space-y-4 rounded-xl border border-line bg-surface p-4">
-              <Field label={L("Document language", "שפת המסמך")}>
+              <Group label={L("Document language", "שפת המסמך")}>
                 <Segment value={lang} options={LANG_OPTIONS} onChange={setLang} />
-              </Field>
+              </Group>
 
               {kind === "invoice" || kind === "estimate" || kind === "receipt" || kind === "link" ? jobPicker : null}
 
@@ -230,13 +281,13 @@ function DocsOverlay() {
               ) : null}
 
               {kind === "invoice" ? (
-                <Field label={L("Payment terms", "תנאי תשלום")}>
+                <Group label={L("Payment terms", "תנאי תשלום")}>
                   <Segment
                     value={String(net)}
                     options={NET_OPTIONS.map((n) => ({ id: String(n), label: L("Net {n}", "שוטף +{n}", { n }) }))}
                     onChange={(value) => setNet(Number(value))}
                   />
-                </Field>
+                </Group>
               ) : null}
 
               {kind === "statement" && clients.length ? (
@@ -259,10 +310,22 @@ function DocsOverlay() {
                   </SelectField>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label={L("From", "מתאריך")}>
-                      <input dir="ltr" type="date" className={controlClass} value={rangeFrom} onChange={(event) => setFrom(event.target.value)} />
+                      <input
+                        dir="ltr"
+                        type="date"
+                        className={controlClass}
+                        value={rangeFrom}
+                        onChange={(event) => setFrom(event.target.value)}
+                      />
                     </Field>
                     <Field label={L("To", "עד תאריך")}>
-                      <input dir="ltr" type="date" className={controlClass} value={rangeTo} onChange={(event) => setTo(event.target.value)} />
+                      <input
+                        dir="ltr"
+                        type="date"
+                        className={controlClass}
+                        value={rangeTo}
+                        onChange={(event) => setTo(event.target.value)}
+                      />
                     </Field>
                   </div>
                 </>
@@ -281,10 +344,6 @@ function DocsOverlay() {
               {kind === "link" && job ? (
                 <LinkControls job={job} lang={lang} includeNotes={includeNotes} onIncludeNotes={setIncludeNotes} />
               ) : null}
-
-              {kind === "estimate" && job && job.payStatus !== "estimate" ? (
-                <p className="text-xs text-faint">{L("This job is not marked as an estimate; the quote uses its current lines.", "העבודה לא מסומנת כהצעת מחיר; ההצעה משתמשת בשורות הנוכחיות.")}</p>
-              ) : null}
             </div>
 
             {doc ? (
@@ -302,6 +361,20 @@ function DocsOverlay() {
       </div>
     </div>
   );
+}
+
+/** Label for a row of buttons (a <label> would forward clicks to the first one). */
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="mb-1.5 text-sm font-medium text-muted">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+function isBlank(job: Job) {
+  return !job.clientName.trim() && !job.clientPhone.trim() && job.catalogOn.length + job.customItems.length === 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -352,9 +425,18 @@ function LinkControls({
   return (
     <div className="space-y-3">
       {job.notes.trim() ? (
-        <Toggle on={includeNotes} onChange={onIncludeNotes} label={L("Include technician notes", "כלול הערות טכנאי")} hint={L("Off by default: notes can be internal.", "כבוי כברירת מחדל: הערות עשויות להיות פנימיות.")} />
+        <Toggle
+          on={includeNotes}
+          onChange={onIncludeNotes}
+          label={L("Include technician notes", "כלול הערות טכנאי")}
+          hint={L("Off by default: notes can be internal.", "כבוי כברירת מחדל: הערות עשויות להיות פנימיות.")}
+        />
       ) : null}
-      {!job.showPricing ? <p className="text-xs text-faint">{L("Prices are hidden on this job, so the link has no totals.", "המחירים מוסתרים בעבודה הזו, לכן אין סכומים בקישור.")}</p> : null}
+      {!job.showPricing ? (
+        <p className="text-xs text-faint">
+          {L("Prices are hidden on this job, so the link has no totals.", "המחירים מוסתרים בעבודה הזו, לכן אין סכומים בקישור.")}
+        </p>
+      ) : null}
       <div className="rounded-lg border border-line bg-bg p-3">
         <p className="flex items-center gap-1.5 text-xs font-bold text-muted">
           <Link2 className="size-3.5" />
@@ -392,7 +474,7 @@ function LinkControls({
           rel="noopener noreferrer"
           aria-disabled={!url}
           className={cn(
-            "inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line bg-surface-2 px-3 text-sm font-bold",
+            "inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 text-sm font-bold",
             !url && "pointer-events-none opacity-40",
           )}
         >
@@ -404,7 +486,10 @@ function LinkControls({
         <div className="flex items-center gap-3">
           <QrCode text={url} size={132} className="shrink-0 rounded-md border border-line" />
           <p className="text-xs text-faint">
-            {L("The customer can scan this to open the certificate on their phone.", "הלקוח יכול לסרוק כדי לפתוח את התעודה בטלפון.")}
+            {L(
+              "The customer can scan this to open the certificate on their phone.",
+              "הלקוח יכול לסרוק כדי לפתוח את התעודה בטלפון.",
+            )}
           </p>
         </div>
       ) : null}

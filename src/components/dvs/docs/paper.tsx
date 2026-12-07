@@ -63,13 +63,13 @@ export function Letterhead({
         ) : null}
       </div>
       <div className="text-end">
-        <h1 className="text-3xl font-black tracking-tight uppercase">{title}</h1>
+        <h1 className="text-2xl font-black tracking-tight uppercase sm:text-3xl">{title}</h1>
         <dl className="mt-2 grid grid-cols-[auto_auto] justify-end gap-x-4 gap-y-0.5 text-xs">
           {meta.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="text-paper-muted">{label}</dt>
-              <dd className="font-mono font-semibold" dir="ltr">
-                {value}
+              <dd className="font-mono font-semibold">
+                <bdi>{value}</bdi>
               </dd>
             </div>
           ))}
@@ -86,7 +86,7 @@ export function Party({ label, lines }: { label: string; lines: (string | null |
       <p className="text-xs font-bold tracking-widest text-paper-muted uppercase">{label}</p>
       {shown.map((line, index) => (
         <p key={index} className={index === 0 ? "mt-1 text-base font-bold" : ""}>
-          {line}
+          <bdi>{line}</bdi>
         </p>
       ))}
     </div>

@@ -60,8 +60,8 @@ export function CustomerView() {
   if (state.status === "error") return <InvalidLink />;
 
   return (
-    <main className="min-h-dvh bg-bg px-3 py-4 sm:py-8">
-      <div id="print-doc" className="mx-auto max-w-lg">
+    <main className="doc-print-reset min-h-dvh bg-bg px-3 py-4 sm:py-8">
+      <div id="print-doc" className="doc-print-reset mx-auto max-w-lg">
         <CustomerCard data={state.data} />
       </div>
     </main>
@@ -100,6 +100,8 @@ export function CustomerCard({ data }: { data: CertPayload }) {
   const [before, after] = data.a;
   const [beforeCfm, afterCfm] = data.f;
   const scale = Math.max(200, beforeCfm, afterCfm);
+  // Estimates are often sent before anything was measured.
+  const measured = before > 0 || after > 0;
   const gain = data.g === null ? L("restored") : `${data.g > 0 ? "+" : ""}${data.g}%`;
   const site = safeHttpUrl(data.b.s);
   const review = safeHttpUrl(data.b.r);
@@ -113,10 +115,12 @@ export function CustomerCard({ data }: { data: CertPayload }) {
       className={`doc-paper overflow-hidden rounded-2xl border border-paper-line bg-paper text-paper-ink shadow-sm ${lang === "he" ? "font-he" : ""}`}
     >
       <header className="bg-ink px-5 py-5 text-paper">
-        <p className="text-xs font-bold tracking-widest text-accent uppercase">{L(data.k === "e" ? "estimateTitle" : "certTitle")}</p>
+        <p className="text-xs font-bold tracking-widest text-accent uppercase">
+          {L(data.k === "e" ? "estimateTitle" : "certTitle")}
+        </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{data.b.n}</h1>
-        <p className="mt-1 font-mono text-xs opacity-80" dir="ltr">
-          {formatISODate(data.d, locale)} · {data.i}
+        <p className="mt-1 font-mono text-xs opacity-80">
+          {formatISODate(data.d, locale)} · <bdi>{data.i}</bdi>
         </p>
       </header>
 
@@ -126,28 +130,38 @@ export function CustomerCard({ data }: { data: CertPayload }) {
           {data.w ? <span className="text-paper-muted"> · {data.w}</span> : null}
         </p>
 
-        <section aria-label={L("airflowResult")} className="rounded-xl border border-paper-line p-4">
-          <p className="text-xs font-bold tracking-widest text-paper-muted uppercase">{L("airflowResult")}</p>
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <p className="font-mono leading-none" dir="ltr">
-              <span className="text-5xl font-extrabold">{after}</span>
-              <span className="ms-1.5 text-base font-bold">{data.u}</span>
+        {measured ? (
+          <section aria-label={L("airflowResult")} className="rounded-xl border border-paper-line p-4">
+            <p className="text-xs font-bold tracking-widest text-paper-muted uppercase">{L("airflowResult")}</p>
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <p className="font-mono leading-none" dir="ltr">
+                <span className="text-5xl font-extrabold">{after}</span>
+                <span className="ms-1.5 text-base font-bold">{data.u}</span>
+              </p>
+              <p className="rounded-lg bg-ink px-3 py-1.5 font-mono text-lg font-extrabold text-paper" dir="ltr">
+                {gain}
+              </p>
+            </div>
+            <div className="mt-4 space-y-2 text-xs">
+              <FlowBar
+                label={L("before")}
+                value={`${before} ${data.u}`}
+                cfm={beforeCfm}
+                scale={scale}
+                tone="bg-paper-danger-ink"
+              />
+              <FlowBar label={L("after")} value={`${after} ${data.u}`} cfm={afterCfm} scale={scale} tone="bg-paper-ok-ink" />
+            </div>
+            <p
+              className={`mt-4 rounded-lg px-3 py-2 text-sm font-bold ${good ? "bg-paper-ok text-paper-ok-ink" : "bg-paper-danger text-paper-danger-ink"}`}
+            >
+              {L(safety === "resolved" ? "safeResolved" : safety === "maintained" ? "safeMaintained" : "safeRestricted")}
             </p>
-            <p className="rounded-lg bg-ink px-3 py-1.5 font-mono text-lg font-extrabold text-paper" dir="ltr">
-              {gain}
-            </p>
-          </div>
-          <div className="mt-4 space-y-2 text-xs">
-            <FlowBar label={L("before")} value={`${before} ${data.u}`} cfm={beforeCfm} scale={scale} tone="bg-paper-danger-ink" />
-            <FlowBar label={L("after")} value={`${after} ${data.u}`} cfm={afterCfm} scale={scale} tone="bg-paper-ok-ink" />
-          </div>
-          <p
-            className={`mt-4 rounded-lg px-3 py-2 text-sm font-bold ${good ? "bg-paper-ok text-paper-ok-ink" : "bg-paper-danger text-paper-danger-ink"}`}
-          >
-            {L(safety === "resolved" ? "safeResolved" : safety === "maintained" ? "safeMaintained" : "safeRestricted")}
-          </p>
-          {place ? <p className="mt-3 text-xs text-paper-muted">{place}</p> : null}
-        </section>
+            {place ? <p className="mt-3 text-xs text-paper-muted">{place}</p> : null}
+          </section>
+        ) : place ? (
+          <p className="text-sm text-paper-muted">{place}</p>
+        ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Bullets title={L("findings")} items={data.h} empty={L("routine")} />
@@ -177,11 +191,14 @@ export function CustomerCard({ data }: { data: CertPayload }) {
         ) : null}
 
         <div className="no-print grid grid-cols-3 gap-2">
+          {phoneDigits ? <ActionLink href={`tel:${phoneDigits}`} icon={<Phone className="size-5" />} label={L("call")} /> : null}
           {phoneDigits ? (
-            <ActionLink href={`tel:${phoneDigits}`} icon={<Phone className="size-5" />} label={L("call")} />
-          ) : null}
-          {phoneDigits ? (
-            <ActionLink href={whatsappUrl(data.b.p, "")} icon={<MessageCircle className="size-5" />} label={L("whatsapp")} external />
+            <ActionLink
+              href={whatsappUrl(data.b.p, "")}
+              icon={<MessageCircle className="size-5" />}
+              label={L("whatsapp")}
+              external
+            />
           ) : null}
           {site ? <ActionLink href={site} icon={<Globe className="size-5" />} label={L("website")} external /> : null}
         </div>
