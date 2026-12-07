@@ -356,7 +356,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "ac
   return (
     <div className="min-w-0 rounded-xl border border-line bg-surface px-2 py-2 text-center">
       <p className="truncate text-[10px] font-bold tracking-wide text-muted uppercase">{label}</p>
-      <p dir="ltr" className={cn("truncate font-mono text-sm font-extrabold sm:text-base", tone === "accent" && "text-accent")}>
+      <p dir="auto" className={cn("font-mono font-extrabold whitespace-nowrap", value.length > 7 ? "text-xs tracking-tight sm:text-sm" : "text-sm sm:text-base", tone === "accent" && "text-accent")}>
         {value}
       </p>
     </div>
