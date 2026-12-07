@@ -185,3 +185,227 @@ export function WhatsAppIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* v4 primitives shared by the business screens                        */
+/* ------------------------------------------------------------------ */
+
+export function PageTitle({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
+        {sub ? <p className="text-sm text-muted">{sub}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  tone = "plain",
+  onClick,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: "plain" | "accent" | "ok" | "danger" | "warn";
+  onClick?: () => void;
+}) {
+  const color = {
+    plain: "text-fg",
+    accent: "text-accent",
+    ok: "text-ok",
+    danger: "text-danger",
+    warn: "text-warn",
+  }[tone];
+  const body = (
+    <>
+      <p className="text-[11px] font-bold tracking-widest text-faint uppercase">{label}</p>
+      <p className={cn("mt-1 font-mono text-xl leading-tight font-bold", color)}>{value}</p>
+      {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
+    </>
+  );
+  const cls = "rounded-xl border border-line bg-surface px-3 py-3 text-start";
+  return onClick ? (
+    <button type="button" className={cn(cls, "transition-colors hover:border-accent")} onClick={onClick}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+export function Badge({ tone = "plain", children }: { tone?: "plain" | "accent" | "ok" | "danger" | "warn"; children: ReactNode }) {
+  const cls = {
+    plain: "bg-surface-3 text-muted",
+    accent: "bg-accent-soft text-accent",
+    ok: "bg-ok-soft text-ok",
+    danger: "bg-danger-soft text-danger",
+    warn: "bg-warn-soft text-warn",
+  }[tone];
+  return <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold", cls)}>{children}</span>;
+}
+
+export function EmptyState({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-dashed border-line bg-surface px-4 py-8 text-center">
+      {icon ? <div className="mx-auto mb-2 grid size-10 place-items-center text-faint">{icon}</div> : null}
+      <p className="font-semibold">{title}</p>
+      {body ? <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{body}</p> : null}
+      {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
+    </div>
+  );
+}
+
+export function Btn({
+  children,
+  onClick,
+  tone = "plain",
+  size = "md",
+  className,
+  type = "button",
+  disabled,
+  title,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  tone?: "plain" | "accent" | "danger" | "ghost" | "outline";
+  size?: "sm" | "md" | "lg";
+  className?: string;
+  type?: "button" | "submit";
+  disabled?: boolean;
+  title?: string;
+}) {
+  const toneCls = {
+    plain: "border border-line bg-surface-2 text-fg",
+    accent: "bg-accent text-ink",
+    danger: "border border-danger bg-danger-soft text-danger",
+    ghost: "text-muted hover:text-fg",
+    outline: "border border-accent text-accent",
+  }[tone];
+  const sizeCls = { sm: "h-9 px-3 text-xs", md: "h-11 px-4 text-sm", lg: "h-12 px-5 text-sm" }[size];
+  return (
+    <button
+      type={type}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-lg font-bold transition-opacity disabled:opacity-40",
+        toneCls,
+        sizeCls,
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Bottom sheet on phones, centered dialog on wider screens. Closes on backdrop / Escape. */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  wide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:px-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div
+        className={cn(
+          "sheet-in flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-surface sm:rounded-2xl",
+          wide ? "sm:max-w-2xl" : "sm:max-w-md",
+        )}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <h2 className="text-base font-extrabold">{title}</h2>
+          <button type="button" className="grid size-9 place-items-center rounded-lg text-muted hover:text-fg" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <div className="overflow-y-auto px-4 py-4">{children}</div>
+        {footer ? <div className="nav-safe border-t border-line px-4 pt-3">{footer}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+export function NumberInput({
+  value,
+  onChange,
+  className,
+  step,
+  placeholder,
+  ariaLabel,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  className?: string;
+  step?: number;
+  placeholder?: string;
+  ariaLabel?: string;
+}) {
+  return (
+    <input
+      dir="ltr"
+      inputMode="decimal"
+      type="number"
+      step={step ?? "any"}
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      className={cn(controlClass, "font-mono", className)}
+      value={Number.isFinite(value) ? value : 0}
+      onChange={(event) => onChange(event.target.value === "" ? 0 : Number(event.target.value))}
+    />
+  );
+}
+
+export function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boolean) => void; label: string; hint?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="flex min-h-11 w-full items-center justify-between gap-3 text-start"
+    >
+      <span>
+        <span className="block text-sm font-semibold">{label}</span>
+        {hint ? <span className="block text-xs text-faint">{hint}</span> : null}
+      </span>
+      <span className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", on ? "bg-accent" : "bg-surface-3")}>
+        <span
+          className={cn(
+            "absolute top-0.5 size-5 rounded-full bg-white shadow transition-all",
+            on ? "start-[1.375rem]" : "start-0.5",
+          )}
+        />
+      </span>
+    </button>
+  );
+}

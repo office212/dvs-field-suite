@@ -1,4 +1,4 @@
-import { CATALOG } from "./content";
+import { catalogItem } from "./content";
 import type { FlowBand, Job, Unit } from "./types";
 
 /** Inside area of a 4 in round duct, in square feet. */
@@ -118,7 +118,7 @@ export type PricedLine = {
 export function pricedLines(job: Job, lang: "en" | "es" | "he"): PricedLine[] {
   const lines: PricedLine[] = [];
   for (const id of job.catalogOn) {
-    const item = CATALOG.find((c) => c.id === id);
+    const item = catalogItem(id);
     if (!item) continue;
     lines.push({
       id,
@@ -143,9 +143,10 @@ export function totals(job: Job) {
   const taxable = Math.max(0, subtotal - discount);
   const taxRate = Math.max(0, Number(job.taxRate) || 0);
   const tax = Math.round(taxable * (taxRate / 100) * 100) / 100;
-  const total = taxable + tax;
+  const tip = Math.max(0, Number(job.tip) || 0);
+  const total = Math.round((taxable + tax + tip) * 100) / 100;
   const deposit = Math.min(total, Math.max(0, Number(job.deposit) || 0));
-  return { subtotal, discount, taxRate, tax, total, deposit, balance: Math.max(0, total - deposit) };
+  return { subtotal, discount, taxRate, tax, tip, total, deposit, balance: Math.max(0, total - deposit) };
 }
 
 export function readiness(job: Job) {
@@ -187,4 +188,76 @@ export function digitsPhone(raw: string) {
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 10) return `1${digits}`;
   return digits;
+}
+
+/* ------------------------------------------------------------------ */
+/* v4 helpers                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Minutes logged on a job's clock; a running span counts up to `now`. */
+export function clockMinutes(spans: { start: string; end: string | null }[], now = Date.now()) {
+  let ms = 0;
+  for (const span of spans) {
+    const a = Date.parse(span.start);
+    const b = span.end ? Date.parse(span.end) : now;
+    if (Number.isFinite(a) && Number.isFinite(b) && b > a) ms += b - a;
+  }
+  return Math.round(ms / 60000);
+}
+
+export function isClockRunning(spans: { end: string | null }[]) {
+  return spans.some((span) => span.end === null);
+}
+
+export function formatDuration(minutes: number) {
+  const m = Math.max(0, Math.round(minutes));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h > 0 ? `${h}h ${String(r).padStart(2, "0")}m` : `${r}m`;
+}
+
+/** Mean of the main after-reading and any extra traverse points. */
+export function traverseAverage(job: Pick<Job, "airAfter" | "traverse">) {
+  const points = [job.airAfter, ...(job.traverse ?? [])].filter((n) => Number.isFinite(n) && n > 0);
+  if (points.length === 0) return 0;
+  return Math.round((points.reduce((a, b) => a + b, 0) / points.length) * 10) / 10;
+}
+
+export function addMonthsISO(iso: string, months: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y || 2026, (m || 1) - 1 + months, d || 1);
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${dt.getFullYear()}-${mm}-${dd}`;
+}
+
+export function daysBetweenISO(fromIso: string, toIso: string) {
+  const [y1, m1, d1] = fromIso.split("-").map(Number);
+  const [y2, m2, d2] = toIso.split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
+}
+
+export function isoFromDate(d: Date) {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** Normalized key that ties visits to one client: phone digits, else address. */
+export function clientKey(job: Pick<Job, "clientPhone" | "clientAddress" | "clientName">) {
+  const digits = job.clientPhone.replace(/\D/g, "").slice(-10);
+  if (digits.length >= 7) return `p:${digits}`;
+  const addr = job.clientAddress.trim().toLowerCase().replace(/\s+/g, " ");
+  if (addr) return `a:${addr}`;
+  const name = job.clientName.trim().toLowerCase();
+  return name ? `n:${name}` : "";
+}
+
+export function moneyShort(n: number) {
+  if (Math.abs(n) >= 10000) return `$${(n / 1000).toFixed(1)}k`;
+  return `$${Math.round(n).toLocaleString("en-US")}`;
+}
+
+export function uid(prefix = "id") {
+  return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
