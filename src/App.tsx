@@ -27,6 +27,7 @@ import { SafetyChecklist } from "@/components/dvs/Checklist";
 import { Background } from "@/components/dvs/Background";
 import { ErrorBoundary } from "@/components/dvs/ErrorBoundary";
 import { CommandPalette } from "@/components/dvs/CommandPalette";
+import { DocsCenter } from "@/components/dvs/docs/DocsCenter";
 import { ShortcutsSheet, useShortcuts } from "@/components/dvs/shortcuts";
 import { BOTTOM, DESTINATIONS, isStep, STEPS } from "@/components/dvs/nav";
 import { HomeScreen } from "@/components/dvs/screens/Home";
@@ -523,6 +524,7 @@ export default function App() {
       {overlay === "settings" ? <SettingsOverlay /> : null}
       <MoreSheet />
       <CommandPalette />
+      <DocsCenter />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />
