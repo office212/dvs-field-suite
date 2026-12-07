@@ -37,6 +37,9 @@ export const PAY_METHODS: { id: PayMethod; en: string; he: string }[] = [
   { id: "zelle", en: "Zelle", he: "Zelle" },
   { id: "card", en: "Card", he: "כרטיס" },
   { id: "check", en: "Check", he: "צ׳ק" },
+  { id: "venmo", en: "Venmo", he: "Venmo" },
+  { id: "cashapp", en: "Cash App", he: "Cash App" },
+  { id: "paypal", en: "PayPal", he: "PayPal" },
   { id: "invoice", en: "Invoice", he: "חשבונית" },
   { id: "other", en: "Other", he: "אחר" },
 ];

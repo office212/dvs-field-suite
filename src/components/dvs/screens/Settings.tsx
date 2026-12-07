@@ -1,3 +1,4 @@
+import { PaymentSettingsSection } from "@/components/dvs/payments";
 import { BRAND, prepareLogo } from "@/lib/dvs/brand";
 import {
   Download,
@@ -38,7 +39,7 @@ const REPO_URL = "https://github.com/office212/dvs-field-suite";
 /* Jump-to-section, reachable from the command palette                  */
 /* ------------------------------------------------------------------ */
 
-type SectionId = "business" | "appearance" | "work" | "safety" | "pricebook" | "templates" | "crew" | "data" | "about";
+type SectionId = "business" | "payments" | "appearance" | "work" | "safety" | "pricebook" | "templates" | "crew" | "data" | "about";
 
 const useSettingsUi = create<{ target: SectionId | null; setTarget: (target: SectionId | null) => void }>((set) => ({
   target: null,
@@ -173,6 +174,7 @@ export function SettingsOverlay() {
 
   const nav: { id: SectionId; label: string }[] = [
     { id: "business", label: L("Business", "עסק") },
+    { id: "payments", label: L("Payments", "תשלומים") },
     { id: "appearance", label: L("Look", "מראה") },
     { id: "work", label: L("Work", "עבודה") },
     { id: "safety", label: L("Safety", "בטיחות") },
@@ -212,6 +214,9 @@ export function SettingsOverlay() {
       </div>
       <div className="mx-auto max-w-2xl space-y-4 px-4 pt-4 pb-24">
         <BusinessSection />
+        <Block id="payments">
+          <PaymentSettingsSection />
+        </Block>
         <AppearanceSection />
         <WorkSection />
         <SafetySection />

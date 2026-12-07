@@ -734,7 +734,7 @@ export function QuotePanel() {
   const lines = pricedLines(job, lang);
   const sum = totals(job);
   const pays: PayStatus[] = ["paid", "due", "estimate"];
-  const methods: PayMethod[] = ["zelle", "cash", "card", "check", "invoice", "other"];
+  const methods: PayMethod[] = ["zelle", "cash", "card", "check", "venmo", "cashapp", "paypal", "invoice", "other"];
   const tipLabel = lang === "he" ? "טיפ" : "Tip";
 
   return (

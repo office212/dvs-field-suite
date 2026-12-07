@@ -1,3 +1,4 @@
+import { PayOptionsBlock } from "@/components/dvs/payments/PayOptionsBlock";
 import { addMonthsISO, formatISODate, isoFromDate, money, pricedLines, todayISO, totals } from "@/lib/dvs/calc";
 import { byId, COMPANY, DRYERS, HAZARDS, TERMINATIONS } from "@/lib/dvs/content";
 import { t } from "@/lib/dvs/i18n";
@@ -133,7 +134,10 @@ export function InvoiceDoc({
           {L("paidOn", { date: fmt(paidDateOf(job), lang) })} · {t(lang, job.payMethod)}
         </p>
       ) : sum.total > 0 ? (
-        <HowToPay settings={settings} lang={lang} reference={job.id} />
+        <>
+          <PayOptionsBlock amount={owed} jobId={job.id} lang={lang} settings={settings} variant="paper" className="mt-6" />
+          <HowToPay settings={settings} lang={lang} reference={job.id} />
+        </>
       ) : null}
       <ThankYou lang={lang} />
     </Page>

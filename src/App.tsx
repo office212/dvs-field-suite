@@ -1,3 +1,4 @@
+import { PaymentSheets } from "@/components/dvs/payments";
 import { SyncSheet } from "@/components/dvs/sync/SyncSheet";
 import { MarketingScreen } from "@/components/dvs/screens/Marketing";
 import { ProposalsScreen } from "@/components/dvs/screens/Proposals";
@@ -533,6 +534,7 @@ export default function App() {
       <CommandPalette />
       <DocsCenter />
       <SyncSheet />
+      <PaymentSheets />
       <ShortcutsSheet />
       <Background />
       <ConfirmDialog />

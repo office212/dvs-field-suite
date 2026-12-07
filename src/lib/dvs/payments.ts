@@ -26,9 +26,9 @@ export const RECEIVED_BY: { id: ReceivedBy; en: string; he: string }[] = [
   { id: "other", en: "Other", he: "אחר" },
 ];
 
-/** Job.payMethod has no slot for app payments; they are stored as "other" and named in the job log. */
+/** Every way of being paid maps straight onto Job.payMethod. */
 export function toJobMethod(by: ReceivedBy): PayMethod {
-  return by === "cash" || by === "check" || by === "zelle" || by === "card" ? by : "other";
+  return by;
 }
 
 export function receivedLabel(by: ReceivedBy, lang: "en" | "he") {
@@ -129,10 +129,11 @@ export function cardTotal(amount: number, pct: number) {
 export function venmoUrl(handle: string, amount: number, note: string) {
   const h = sanitizeVenmo(handle);
   if (!h) return "";
-  const params = new URLSearchParams({ txn: "pay" });
-  if (amount > 0) params.set("amount", amountParam(amount));
-  if (note.trim()) params.set("note", note.trim().slice(0, 140));
-  return `https://venmo.com/${encodeURIComponent(h)}?${params.toString()}`;
+  // encodeURIComponent, not URLSearchParams: Venmo shows a "+" literally in the note.
+  const params = ["txn=pay"];
+  if (amount > 0) params.push(`amount=${amountParam(amount)}`);
+  if (note.trim()) params.push(`note=${encodeURIComponent(note.trim().slice(0, 140))}`);
+  return `https://venmo.com/${encodeURIComponent(h)}?${params.join("&")}`;
 }
 
 export function cashAppUrl(tag: string, amount: number) {
@@ -348,7 +349,7 @@ const COPY: Record<ReportLang, Copy> = {
   },
   he: {
     hi: "שלום {name},",
-    intro: "תודה שבחרת ב-{biz}.",
+    intro: "תודה שבחרתם ב-{biz}.",
     deposit: "מקדמה לשריון העבודה: {amount}",
     due: "סכום לתשלום: {amount}",
     job: "עבודה {job}",

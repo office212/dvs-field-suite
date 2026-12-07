@@ -1,6 +1,6 @@
 export type Unit = "CFM" | "MPH" | "km/h" | "FPM";
 export type PayStatus = "paid" | "due" | "estimate";
-export type PayMethod = "cash" | "zelle" | "card" | "check" | "invoice" | "other";
+export type PayMethod = "cash" | "zelle" | "card" | "check" | "venmo" | "cashapp" | "paypal" | "invoice" | "other";
 export type DocKind = "certificate" | "estimate";
 export type UiLang = "en" | "he";
 export type Theme = "light" | "dark";

@@ -6,7 +6,6 @@ import {
   MESSAGE_VARS,
   PRESETS,
   TAG_PREFIX,
-  channelReady,
   fillMessage,
   forChannel,
   newCampaign,
@@ -400,7 +399,7 @@ function AudienceStep({
           return (
             <li key={p.key}>
               <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2">
-                <input type="checkbox" className="size-5 shrink-0 accent-[var(--color-accent)]" checked={on} onChange={() => toggle(p.key)} />
+                <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={on} onChange={() => toggle(p.key)} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{p.name || L("No name", "ללא שם")}</span>
                   <span className="block truncate text-xs text-muted">
@@ -424,6 +423,3 @@ function AudienceStep({
     </div>
   );
 }
-
-/** Re-exported for the screen: quick check used by the segment cards. */
-export { channelReady };
