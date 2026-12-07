@@ -1,4 +1,8 @@
 <p align="center">
+  <a href="https://www.dryer-ventservices.com/"><img src="public/brand/logo.webp" alt="Dryer Vent Services: Cleaning, Repairs, Installations" width="340"></a>
+</p>
+
+<p align="center">
   <img src="docs/banner.svg" alt="DVS Field Suite" width="100%">
 </p>
 
@@ -11,11 +15,11 @@
 </p>
 
 <p align="center">
-  <img alt="offline first" src="https://img.shields.io/badge/offline-first-0b1320?style=flat-square">
-  <img alt="no backend" src="https://img.shields.io/badge/backend-none-0b1320?style=flat-square">
-  <img alt="React 19" src="https://img.shields.io/badge/React-19-0b1320?style=flat-square&logo=react">
-  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-0b1320?style=flat-square&logo=typescript">
-  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%C2%B7%20%D7%A2%D7%91%D7%A8%D7%99%D7%AA-e85d00?style=flat-square">
+  <img alt="offline first" src="https://img.shields.io/badge/offline-first-1b365d?style=flat-square">
+  <img alt="no backend" src="https://img.shields.io/badge/backend-none-1b365d?style=flat-square">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-1b365d?style=flat-square&logo=react">
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-1b365d?style=flat-square&logo=typescript">
+  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%C2%B7%20%D7%A2%D7%91%D7%A8%D7%99%D7%AA-c2570b?style=flat-square">
 </p>
 
 ---
