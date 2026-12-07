@@ -74,6 +74,18 @@ export type Job = {
   /* v6 */
   /** Code and safety inspection of the vent run, if one was done on this visit. */
   inspection: Inspection | null;
+  /* v7 */
+  /** Hand-drawn sketch of the vent run (owned by src/lib/dvs/diagram.ts). */
+  diagram: VentDiagram | null;
+};
+
+/** Owned by src/lib/dvs/diagram.ts. A run from the dryer to the outside, piece by piece. */
+export type VentDiagram = {
+  v: 1;
+  /** Ordered pieces from the dryer outward. */
+  pieces: { id: string; kind: string; lengthFt: number; angle: number; note: string }[];
+  termination: string;
+  updatedAt: string;
 };
 
 export type InspectionAnswer = "pass" | "fail" | "na";
