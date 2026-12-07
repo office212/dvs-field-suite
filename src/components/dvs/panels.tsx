@@ -64,6 +64,8 @@ import { download, jobsCsv } from "@/lib/dvs/exporters";
 import { DictateButton, Lightbox, QrCode, TagEditor } from "./extras";
 import { Certificate } from "./Certificate";
 import { SignaturePad } from "./SignaturePad";
+import { DownloadAllButton, EditPhotoButton, LightboxEditButton, PhotoEditor, type EditTarget } from "./studio/PhotoEditor";
+import { ShareCardButton } from "./studio/ShareCard";
 import { Chip, controlClass, Field, Section, Segment, SelectField, Stepper, WhatsAppIcon } from "./ui";
 
 function useLang() {
@@ -960,6 +962,7 @@ export function EvidencePanel() {
   const setSignature = useDvs((state) => state.setSignature);
   const movePhoto = useDvs((state) => state.movePhoto);
   const [viewer, setViewer] = useState<{ side: "photoBefore" | "photoAfter"; index: number } | null>(null);
+  const [editing, setEditing] = useState<EditTarget | null>(null);
 
   type VentKey = "photoBefore" | "photoAfter";
   type MeterKey = "meterBefore" | "meterAfter";
@@ -1000,9 +1003,16 @@ export function EvidencePanel() {
 
   const firstBefore = job.photoBefore[0];
   const firstAfter = job.photoAfter[0];
+  const photoTotal = job.photoBefore.length + job.photoAfter.length + (job.meterBefore ? 1 : 0) + (job.meterAfter ? 1 : 0);
+  const canShareCard = photoTotal > 0 || job.airAfter > 0;
 
   return (
     <Section title={t(lang, "photos")}>
+      {photoTotal > 0 ? (
+        <div className="-mt-1 mb-2 flex justify-end">
+          <DownloadAllButton />
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         <PhotoGallery
           label={t(lang, "beforePhoto")}
@@ -1011,6 +1021,7 @@ export function EvidencePanel() {
           onFiles={(files) => void onFiles(files, "photoBefore")}
           onRemove={(index) => removePhoto("photoBefore", index)}
           onOpen={(index) => setViewer({ side: "photoBefore", index })}
+          onEdit={(index) => setEditing({ kind: "vent", side: "photoBefore", index })}
           onMove={(index, dir) => movePhoto("photoBefore", index, dir)}
           addLabel={t(lang, "addPhoto")}
           countLabel={t(lang, "photoCount", { count: job.photoBefore.length, max: MAX_PHOTOS_PER_SIDE })}
@@ -1023,6 +1034,7 @@ export function EvidencePanel() {
           onFiles={(files) => void onFiles(files, "photoAfter")}
           onRemove={(index) => removePhoto("photoAfter", index)}
           onOpen={(index) => setViewer({ side: "photoAfter", index })}
+          onEdit={(index) => setEditing({ kind: "vent", side: "photoAfter", index })}
           onMove={(index, dir) => movePhoto("photoAfter", index, dir)}
           addLabel={t(lang, "addPhoto")}
           countLabel={t(lang, "photoCount", { count: job.photoAfter.length, max: MAX_PHOTOS_PER_SIDE })}
@@ -1032,6 +1044,7 @@ export function EvidencePanel() {
       {firstBefore && firstAfter ? (
         <Compare before={firstBefore} after={firstAfter} label={t(lang, "compare")} />
       ) : null}
+      {canShareCard ? <ShareCardButton block className="mt-3" /> : null}
       <h3 className="mt-5 mb-2 text-sm font-semibold">{t(lang, "meters")}</h3>
       <div className="grid grid-cols-2 gap-3">
         <PhotoSlot
@@ -1040,6 +1053,7 @@ export function EvidencePanel() {
           src={job.meterBefore}
           onFile={(file) => void onFile(file, "meterBefore")}
           onClear={() => setPhoto("meterBefore", null)}
+          onEdit={() => setEditing({ kind: "meter", slot: "meterBefore" })}
           clearLabel={t(lang, "remove")}
         />
         <PhotoSlot
@@ -1048,6 +1062,7 @@ export function EvidencePanel() {
           src={job.meterAfter}
           onFile={(file) => void onFile(file, "meterAfter")}
           onClear={() => setPhoto("meterAfter", null)}
+          onEdit={() => setEditing({ kind: "meter", slot: "meterAfter" })}
           clearLabel={t(lang, "remove")}
         />
       </div>
@@ -1069,6 +1084,15 @@ export function EvidencePanel() {
         onClose={() => setViewer(null)}
         onIndex={(index) => setViewer((v) => (v ? { ...v, index } : v))}
       />
+      {viewer && job[viewer.side][viewer.index] ? (
+        <LightboxEditButton
+          onClick={() => {
+            setEditing({ kind: "vent", side: viewer.side, index: viewer.index });
+            setViewer(null);
+          }}
+        />
+      ) : null}
+      {editing ? <PhotoEditor target={editing} onClose={() => setEditing(null)} /> : null}
     </Section>
   );
 }
@@ -1080,6 +1104,7 @@ function PhotoGallery({
   onFiles,
   onRemove,
   onOpen,
+  onEdit,
   onMove,
   addLabel,
   countLabel,
@@ -1091,6 +1116,7 @@ function PhotoGallery({
   onFiles: (files: FileList | null) => void;
   onRemove: (index: number) => void;
   onOpen: (index: number) => void;
+  onEdit?: (index: number) => void;
   onMove: (index: number, dir: -1 | 1) => void;
   addLabel: string;
   countLabel: string;
@@ -1127,6 +1153,7 @@ function PhotoGallery({
             >
               <X className="size-4" />
             </button>
+            {onEdit ? <EditPhotoButton className="absolute end-1 bottom-1" onClick={() => onEdit(index)} /> : null}
           </div>
         ))}
         {photos.length < MAX_PHOTOS_PER_SIDE ? (
@@ -1156,6 +1183,7 @@ function PhotoSlot({
   src,
   onFile,
   onClear,
+  onEdit,
   clearLabel,
 }: {
   label: string;
@@ -1163,6 +1191,7 @@ function PhotoSlot({
   src: string | null;
   onFile: (file: File | undefined) => void;
   onClear: () => void;
+  onEdit?: () => void;
   clearLabel: string;
 }) {
   return (
@@ -1197,6 +1226,7 @@ function PhotoSlot({
           <X className="size-4" />
         </button>
       ) : null}
+      {src && onEdit ? <EditPhotoButton large className="absolute start-1 top-1" onClick={onEdit} /> : null}
     </div>
   );
 }
@@ -1347,6 +1377,7 @@ export function DispatchPanel() {
           <Save className="size-4" />
           {t(lang, "saveJob")}
         </button>
+        <ShareCardButton block className="mt-2" />
       </Section>
 
       <Section title={t(lang, "preview")}>

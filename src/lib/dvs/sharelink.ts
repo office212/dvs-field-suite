@@ -88,6 +88,7 @@ export function firstName(full: string) {
 
 const STREET_LINE = /^\s*\d+[a-z]?(-\d+)?\s+\S/i;
 const UNIT_LINE = /^\s*(apt|apartment|unit|suite|ste|fl|floor|#)\b/i;
+const STREET_SUFFIX = /\b(st|street|ave|avenue|av|rd|road|blvd|boulevard|pl|place|ln|lane|dr|drive|ct|court|way|ter|terrace|pkwy|parkway|hwy|highway)\.?$/i;
 const ZIP = /\b\d{5}(-\d{4})?\b/g;
 
 /**
@@ -105,9 +106,8 @@ export function townOnly(address: string) {
       .filter((part) => !STREET_LINE.test(part) && !UNIT_LINE.test(part))
       .map((part) => part.replace(ZIP, "").replace(/\s+/g, " ").trim())
       .filter(Boolean);
-    // The first segment of a multi-part address is the street even when it
-    // has no number ("Oak Street, Brooklyn, NY").
-    if (kept[0] === parts[0]) kept.shift();
+    // A numberless street ("Oak Street, Brooklyn, NY") still goes.
+    if (kept[0] === parts[0] && STREET_SUFFIX.test(parts[0])) kept.shift();
     return kept.join(", ");
   }
   const lower = address.toLowerCase();
@@ -229,24 +229,50 @@ export async function decodePayload(encoded: string): Promise<CertPayload> {
 
 function isPayload(data: unknown): data is CertPayload {
   if (!data || typeof data !== "object") return false;
-  const p = data as Partial<CertPayload>;
-  const pair = (value: unknown) => Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === "number");
+  const p = data as Record<string, unknown>;
+  const num = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+  const optNum = (value: unknown) => value === undefined || num(value);
+  const optStr = (value: unknown) => value === undefined || typeof value === "string";
+  const pair = (value: unknown) => Array.isArray(value) && value.length === 2 && value.every(num);
   const strings = (value: unknown) => Array.isArray(value) && value.every((s) => typeof s === "string");
+  const business = (value: unknown) => {
+    if (!value || typeof value !== "object") return false;
+    const b = value as Record<string, unknown>;
+    return typeof b.n === "string" && typeof b.p === "string" && optStr(b.s) && optStr(b.r) && optStr(b.c) && optStr(b.t);
+  };
+  const moneyBlock = (value: unknown) => {
+    if (value === undefined) return true;
+    if (!value || typeof value !== "object") return false;
+    const m = value as Record<string, unknown>;
+    const lines =
+      Array.isArray(m.l) &&
+      m.l.every((line) => Array.isArray(line) && line.length === 2 && typeof line[0] === "string" && num(line[1]));
+    return lines && num(m.t) && num(m.b) && [m.dc, m.tx, m.tr, m.tp, m.dp].every(optNum);
+  };
   return (
     p.v === 1 &&
     (p.l === "en" || p.l === "es" || p.l === "he") &&
-    typeof p.b === "object" &&
-    p.b !== null &&
-    typeof p.b.n === "string" &&
+    (p.k === "c" || p.k === "e") &&
+    business(p.b) &&
     typeof p.i === "string" &&
     typeof p.d === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(p.d) &&
+    optStr(p.c) &&
+    optStr(p.w) &&
+    optStr(p.tm) &&
+    optStr(p.dr) &&
+    optStr(p.n) &&
     typeof p.u === "string" &&
     pair(p.a) &&
     pair(p.f) &&
+    (p.g === null || num(p.g)) &&
+    typeof p.s === "string" &&
     strings(p.h) &&
     strings(p.x) &&
+    moneyBlock(p.m) &&
+    (p.p === "p" || p.p === "d" || p.p === "e") &&
     typeof p.nx === "string" &&
-    (p.m === undefined || (typeof p.m === "object" && p.m !== null && Array.isArray(p.m.l) && typeof p.m.t === "number"))
+    /^\d{4}-\d{2}$/.test(p.nx)
   );
 }
 
