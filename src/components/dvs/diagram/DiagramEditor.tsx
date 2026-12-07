@@ -530,7 +530,7 @@ function Templates({ lang, onPick, onClose }: { lang: UiLang; onPick: (build: ()
                 <span className="block text-sm leading-tight font-bold">{t.name[lang]}</span>
                 <span className="block text-xs text-faint">{t.hint[lang]}</span>
               </span>
-              <span className="shrink-0 font-mono text-sm font-bold text-muted">{c.developed} ft</span>
+              <span dir="ltr" className="shrink-0 text-sm font-bold text-muted tabular-nums">{c.developed} ft</span>
             </button>
           );
         })}

@@ -1,6 +1,7 @@
 import { addMonthsISO, isoFromDate, todayISO } from "./calc";
 import { registerCommands } from "./commands";
 import { demoCampaigns } from "./campaigns";
+import { demoDiagram, visitPatch } from "./diagram";
 import { demoInspection } from "./inspection";
 import { markAccepted, markDeclined, markSent, newProposal, type ProposalKind } from "./proposals";
 import { freshJob, useDvs } from "./store";
@@ -153,6 +154,12 @@ export function buildDemo() {
     const inspection = demoInspection(entry.savedAt);
     // Keep the visit's own measurements in step with what the inspection found.
     entry.job = { ...entry.job, inspection, ductFeet: inspection.run.straightFt, elbows90: inspection.run.elbows90, elbows45: inspection.run.elbows45 };
+  }
+  // And one with a sketch of the run (a long basement run that goes over the limit).
+  const sketched = jobs.filter((item) => item.job.hazards.length >= 2 && item.job.payStatus !== "estimate" && !item.job.inspection)[0];
+  if (sketched) {
+    const diagram = demoDiagram(sketched.savedAt);
+    sketched.job = { ...sketched.job, ...visitPatch(sketched.job, diagram), diagram };
   }
 
   const today = todayISO();
